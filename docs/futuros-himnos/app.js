@@ -619,24 +619,73 @@ const moverLinea = () => { if (!vuelta) vuelta = requestAnimationFrame(reloj); }
 let letras = {}, conLetra = leer('letra') !== 'no', puestaLetra = '', renglones = [], renglon = -1;
 const estrofa = {};           // canto -> grupo de estrofas elegido
 
-function armarRenglones(l) {
-  const largo = r => r.reduce((s, e) => s + e[1].length + !e[2], 0), fin = r => r[r.length - 1], CABE = 31;
-  let fr = [];                // frases: se cortan en la puntuación y en los silencios
+const CABE = 31, largo = r => r.reduce((s, e) => s + e[1].length + !e[2], 0), fin = r => r[r.length - 1];
+function cortarFrases(l) {
+  const fr = [];                // frases: se cortan en la puntuación y en los silencios
   l.forEach(e => {
     const r = fr[fr.length - 1], u = r && fin(r);
     if (!r || !e[2] && (/[.!?;:,]\)?$/.test(u[1]) || e[0] - u[0] > 2.4 || e[3] !== u[3])) fr.push([e]); else r.push(e);
   });
-  fr = fr.flatMap(function partir(r) {      // las largas, por la mitad y entre palabras
+  return fr.flatMap(function partir(r) {      // las largas, por la mitad y entre palabras
     if (largo(r) <= CABE) return [r];
     const total = largo(r); let k = 0, mejor = 1e9, van = 0;
     r.forEach((e, i) => { if (i && !e[2] && Math.abs(van - total / 2) < mejor) { mejor = Math.abs(van - total / 2); k = i; } van += e[1].length + !e[2]; });
     return k ? [...partir(r.slice(0, k)), ...partir(r.slice(k))] : [r];
   });
-  return fr.reduce((s, r) => {               // las muy cortas se juntan
+}
+const seJuntan = (a, r) => largo(a) + largo(r) <= CABE && (largo(a) < 13 || largo(r) < 13) && !/[.;:!?]$/.test(fin(a)[1]) && r[0][0] - fin(a)[0] < 2.4 && r[0][3] === fin(a)[3];
+function armarRenglones(l) {
+  return cortarFrases(l).reduce((s, r) => {               // las muy cortas se juntan
     const a = s[s.length - 1];
-    if (a && largo(a) + largo(r) <= CABE && (largo(a) < 13 || largo(r) < 13) && !/[.;:!?]$/.test(fin(a)[1]) && r[0][0] - fin(a)[0] < 2.4 && r[0][3] === fin(a)[3]) a.push(...r); else s.push([...r]);
+    if (a && seJuntan(a, r)) a.push(...r); else s.push([...r]);
     return s;
   }, []);
+}
+/* Juegos de voces: donde no todas cantan lo mismo a la vez, la letra va por filas, una por grupo de voces y con sus colores.
+   Un bloque es lo que suena junto: [{vs: voces que cantan la fila (1 a 4), r: sílabas}]. Con las cuatro, la fila va sin marca.
+   Sale de letra.json, sin datos aparte. Devuelve null si en el canto todas van siempre juntas. */
+function armarBloques(c, fila) {
+  const texto = r => r.map((e, i) => (i && !e[2] ? ' ' : '') + e[1]).join('').toLowerCase().normalize('NFD').replace(/[^a-z0-9 ]/g, '').replace(/ +/g, ' ').trim();
+  const filas = [], propia = VOCES.indexOf(voz), ini = f => f.r[0][0], ultima = f => fin(f.r)[0];
+  [1, 2, 3, 4].forEach(v => cortarFrases(c.letras[fila[v]].filter(e => !e[3] && !/^_+$/.test(e[1])).map(e => e.slice(0, 3))).forEach(r => {
+    const x = texto(r);       // la misma frase casi al mismo tiempo cuenta como cantada juntas
+    const f = filas.find(f => !f.vs.includes(v) && f.x === x && f.r.length === r.length && f.r.every((e, i) => Math.abs(e[0] - r[i][0]) < .9));
+    if (!f) filas.push({vs: [v], x, r}); else { f.vs.push(v); if (v === propia) f.r = r; }
+  }));
+  filas.sort((a, b) => ini(a) - ini(b) || a.vs[0] - b.vs[0]);
+  const bloques = [];
+  filas.forEach(f => {
+    const b = fin(bloques);
+    if (b && !b.some(g => g.vs.some(v => f.vs.includes(v))) && ini(f) < Math.max(...b.map(ultima)) + .3) b.push(f); else bloques.push([f]);
+  });
+  if (!bloques.some(b => b.length > 1 || b[0].vs.length < 4)) return null;
+  return bloques.reduce((s, b) => {
+    const a = fin(s);
+    if (a && a.length === 1 && b.length === 1 && a[0].vs.join() === b[0].vs.join() && seJuntan(a[0].r, b[0].r)) a[0].r = [...a[0].r, ...b[0].r]; else s.push(b);
+    return s;
+  }, []);
+}
+function pintarBloque(b) {
+  const p = el('p'), pares = [], marca = b.length > 1 || b[0].vs.length < 4, propia = VOCES.indexOf(voz);
+  if (marca) p.className = 'juego';
+  b.forEach(f => {
+    const t = marca ? el('span', '', 'canta') : p;
+    f.r.forEach((x, i) => { if (i && !x[2]) t.append(' '); const s = el('span', x[1]); t.append(s); pares.push([x, s]); });
+    if (!marca) return;
+    const q = el('span', '', 'quien'), d = el('span', '', propia && !f.vs.includes(propia) ? 'fila-voz ajena' : 'fila-voz');
+    q.setAttribute('role', 'img'); q.setAttribute('aria-label', f.vs.map(v => VOCES[v]).join(' y ') + ':');
+    q.append(...f.vs.map(v => el('i', VOCES[v][0], `voz-${v}`)));
+    // cada letra lleva los colores de todas las que cantan la fila, de arriba abajo
+    t.style.backgroundImage = `linear-gradient(${f.vs.map((v, i, l) => `var(--voz-${' sctb'[v]}) ${30 + 45 * i / l.length}% ${30 + 45 * (i + 1) / l.length}%`).join(',')})`;
+    d.append(q, t); p.append(d);
+  });
+  pares.sort((a, b) => a[0][0] - b[0][0]);
+  return {p, r: pares.map(x => x[0]), silabas: pares.map(x => x[1]), van: -1};
+}
+function altoLetra() {        // con juegos de voces, la bandeja crece lo justo para la fila más alta
+  if (!$('letra').classList.contains('con-juego') || $('letra').classList.contains('grande')) return;
+  const alto = Math.max(64, ...renglones.filter(x => x.p.className.includes('juego')).map(x => x.p.offsetHeight));
+  $('k-lineas').style.setProperty('--alto', `${Math.min(alto, Math.round(innerHeight * .24))}px`);
 }
 function ponerLetra() {
   const c = canto && letras[canto.n], ver = !!c && !$('audio').hidden;
@@ -649,13 +698,21 @@ function ponerLetra() {
   $('k-estrofa').hidden = c.v.length < 2;
   const e = c.seguidas > 1 ? `${g * c.seguidas + 1} y ${(g + 1) * c.seguidas}` : `${g + 1}`;
   $('k-estrofa').lastElementChild.textContent = `${e} de ${c.estrofas}`;
-  renglones = armarRenglones(c.letras[c.v[g][VOCES.indexOf(voz)]]).map(r => {
+  const bloques = armarBloques(c, c.v[g]);
+  renglones = (bloques ? bloques.map(pintarBloque) : armarRenglones(c.letras[c.v[g][VOCES.indexOf(voz)]]).map(r => {
     const p = el('p', '', r[0][3] ? 'otra' : '');
     r.forEach((x, i) => { if (i && !x[2]) p.append(' '); p.append(el('span', x[1])); });
-    p.onclick = ev => { if (!$('letra').classList.contains('grande')) return; ev.stopPropagation(); irASegundo(r[0][0] - .4); };
     return {p, r, silabas: [...p.children], van: -1};
-  });
+  }));
+  renglones.forEach(({p, r}) => { p.onclick = ev => { if (!$('letra').classList.contains('grande')) return; ev.stopPropagation(); irASegundo(r[0][0] - .4); }; });
+  $('letra').classList.toggle('con-juego', !!bloques);
+  if (!$('k-leyenda')) {
+    const d = el('div'); d.id = 'k-leyenda';
+    d.append(...[1, 2, 3, 4].map(v => { const s = el('span'); s.append(el('i', VOCES[v][0], `voz-${v}`), VOCES[v]); return s; }), el('span', 'Sin color: todos'));
+    $('letra').prepend(d);
+  }
   $('k-lineas').replaceChildren(...renglones.map(x => x.p));
+  altoLetra();
   return true;
 }
 function irASegundo(t) {
@@ -673,7 +730,7 @@ function seguirLetra() {
     k++;
   }
   renglones.forEach((x, i) => {
-    const van = i < k ? x.r.length : i > k ? 0 : x.r.filter(e => e[0] <= t).length;
+    const van = i < k - 2 ? x.r.length : i > k ? 0 : x.r.filter(e => e[0] <= t).length;      // la fila anterior puede seguir sonando
     if (van !== x.van) { x.van = van; x.silabas.forEach((s, j) => s.classList.toggle('ya', j < van)); }
   });
   if (k !== renglon) {
@@ -703,7 +760,7 @@ $('k-ver').onclick = () => { conLetra = !conLetra; guardar('letra', conLetra ? '
 $('k-estrofa').onclick = () => { otraEstrofa(); seguirLetra(); };
 $('k-grande').onclick = () => agrandarLetra(!$('letra').classList.contains('grande'));
 $('k-lineas').onclick = () => { if (!$('letra').classList.contains('grande')) agrandarLetra(true); };
-new ResizeObserver(() => centrarLetra(true)).observe($('k-lineas'));
+new ResizeObserver(() => { altoLetra(); centrarLetra(true); }).observe($('k-lineas'));
 addEventListener('keydown', e => { if (e.key === 'Escape' && $('letra').classList.contains('grande') && !$('letra').hidden && $('panel').hidden && !$('enviar').open) { e.stopPropagation(); agrandarLetra(false); } }, true);
 
 /*tocar*/

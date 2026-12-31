@@ -277,6 +277,32 @@ footer .lema{font:italic 400 24px/32px Alegreya,Georgia,serif}
 @media print{#notas{display:none}}
 /*fin tocar*/
 
+/* Un color por voz: --voz-* sobre las bandejas, --voz-hoja-* sobre la hoja blanca. --apaga atenúa lo que aún no se canta */
+:root{--voz-s:#ff9dbb;--voz-c:#ff9f5c;--voz-t:#8ec3ff;--voz-b:#86e3a6;--sobre-voz:#0f1a30;--apaga:#0f1a3059;--voz-hoja-s:#c2185b;--voz-hoja-c:#b45309;--voz-hoja-t:#1d5fc4;--voz-hoja-b:#1b7a3d}
+.voz-1{--c:var(--voz-s)}.voz-2{--c:var(--voz-c)}.voz-3{--c:var(--voz-t)}.voz-4{--c:var(--voz-b)}
+.quien i,#k-leyenda i{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:6px;background:var(--c);color:var(--sobre-voz);font:700 14px/20px "Alegreya Sans",Verdana,sans-serif}
+#k-leyenda{display:none;grid-column:1/-1;flex-wrap:wrap;gap:4px 12px;font-size:14px;line-height:20px;color:var(--suave)}
+#k-leyenda span{display:inline-flex;align-items:center;gap:4px}
+.con-juego #k-leyenda{display:flex}
+#letra.con-juego:not(.grande) #k-lineas{height:var(--alto,64px)}
+#k-lineas p.juego,#k-lineas p.juego.va{font-size:18px;line-height:24px;font-weight:700}
+.fila-voz{display:flex;align-items:flex-start;gap:8px}
+.fila-voz+.fila-voz{margin-top:4px}
+.quien{display:inline-flex;flex:none;gap:2px;padding-top:2px}
+#k-lineas .canta{color:#0000;background-size:100% 1lh;-webkit-background-clip:text;background-clip:text;text-align:left}
+#k-lineas .canta span{color:var(--apaga)}#k-lineas .canta .ya{color:#0000}
+#k-lineas .juego:not(.va){opacity:.85}#k-lineas .ajena{opacity:.75;font-weight:400}
+#letra.grande.con-juego{grid-template:auto minmax(0,1fr)/minmax(0,1fr) auto}
+#letra.grande.con-juego #k-lineas{grid-column:1/-1;grid-row:2}
+.grande #k-leyenda{grid-column:1;grid-row:1;font-size:16px}#letra.grande.con-juego .k-lado{grid-column:2;grid-row:1}
+.grande #k-lineas p.juego,.grande #k-lineas p.juego.va{font-size:24px;line-height:32px}
+.grande .quien{padding-top:4px}.grande .quien i{width:24px;height:24px;font-size:16px}
+@media(min-width:900px){#letra #k-leyenda,.fila-voz{justify-content:center}.grande #k-lineas p.juego,.grande #k-lineas p.juego.va{font-size:32px;line-height:40px}.grande .quien{padding-top:8px}}
+@media(max-width:420px){#k-lineas p.juego,#k-lineas p.juego.va{font-size:16px;line-height:20px}.quien{padding-top:0}#k-leyenda{gap:4px 8px;font-size:13px}.grande #k-leyenda{font-size:14px;gap:2px 8px}.grande #k-lineas p.juego,.grande #k-lineas p.juego.va{font-size:20px;line-height:28px}}
+@media(max-height:480px){#letra:not(.grande) #k-leyenda{display:none}}
+@media(forced-colors:active){#k-lineas .canta,#k-lineas .canta span{color:CanvasText}}
+@media print{#k-leyenda{display:none}}
+
 #candado{min-height:100vh;min-height:100dvh;display:grid;place-content:center;padding:16px}
 .placa{display:grid;justify-items:center;width:min(400px,calc(100vw - 32px));padding:40px 24px 16px;text-align:center;border-radius:24px;background:var(--v1);box-shadow:var(--filo),var(--sombra);-webkit-backdrop-filter:blur(24px) saturate(1.6);backdrop-filter:blur(24px) saturate(1.6)}
 .placa img{width:168px;height:auto;filter:drop-shadow(0 4px 8px rgba(0,0,0,.6))}
