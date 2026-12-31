@@ -70,7 +70,8 @@ const minutos = s => `${Math.floor(s / 60)}:${dos(Math.floor(s % 60))}`;
 
 /* ---------- Inicio ---------- */
 
-function listaCantos(ol, lista) {
+function listaCantos(ol, lista, movible) {
+  ol.classList.toggle('movible', !!movible);
   ol.replaceChildren(...lista.map(c => {
     const li = el('li'), b = el('button', '', 'ir'), d = el('span'), o = el('button', '', 'oir');
     d.append(el('strong', c.titulo), el('small', `${c.tono} · ${minutos(c.segundos)}`));
@@ -79,7 +80,19 @@ function listaCantos(ol, lista) {
     o.innerHTML = '<svg viewBox="0 0 24 24"><path d="M4 15v-3a8 8 0 0 1 16 0v3M4 14h3v6H5a1 1 0 0 1-1-1zM20 14h-3v6h2a1 1 0 0 0 1-1z"/></svg>';
     o.setAttribute('aria-label', `Escuchar ${c.titulo}`);
     o.onclick = () => { panel(false); verAudio(true); elegirAudio(c, voz, true); ir(c.pagina); };
-    li.append(b, o);
+    li.append(b, o); li.dataset.n = c.n;
+    if (movible) {
+      const m = el('button', '', 'asa');
+      m.innerHTML = '<svg viewBox="0 0 24 24"><path d="M5 8h14M5 12h14M5 16h14"/></svg>';
+      m.setAttribute('aria-label', `Mover ${c.titulo}. Usa las flechas para subirlo o bajarlo`);
+      m.onkeydown = e => {
+        const v = e.key === 'ArrowUp' ? li.previousElementSibling : e.key === 'ArrowDown' ? li.nextElementSibling : null;
+        if (!v) return;
+        e.preventDefault(); e.key === 'ArrowUp' ? li.after(v) : li.before(v);
+        soltarEn(ol, li); m.scrollIntoView({block: 'nearest'});
+      };
+      li.append(m);
+    }
     return li;
   }));
 }
@@ -720,8 +733,69 @@ $('p-cerrar').onclick = () => { panel(false); $('b-indice').focus(); };
 const llano = s => s.normalize('NFD').toLowerCase().replace(/[^a-z0-9]/g, '');
 // "Re mayor, luego Mi bemol mayor" cuenta en las dos tonalidades
 const tonosDe = c => (c.tono || "").match(/(Do|Re|Mi|Fa|Sol|La|Si)( bemol| sostenido)? (mayor|menor)/g) || [];
+const TONICAS = 'Do Re Mi Fa Sol La Si'.split(' '), porTitulo = (a, b) => llano(a.titulo).localeCompare(llano(b.titulo));
+let orden = ['alfabeto', 'tono', 'mio'].includes(leer('orden')) ? leer('orden') : 'numero';
+const miOrden = () => (leer('mi-orden') || '').split(',').filter(Boolean).map(Number);
+function enOrden() {
+  const l = [...cantos];
+  if (orden === 'alfabeto') return l.sort(porTitulo);
+  if (orden === 'tono') { const g = c => { const t = tonosDe(c)[0] || ''; return `${TONICAS.indexOf(t.split(' ')[0])}${/bemol|sostenido/.test(t) ? 1 : 0}${/menor/.test(t) ? 1 : 0}`; }; return l.sort((a, b) => g(a).localeCompare(g(b)) || porTitulo(a, b)); }
+  if (orden === 'mio') { const m = miOrden(), i = c => { const k = m.indexOf(c.n); return k < 0 ? 1e6 + c.n : k; }; return l.sort((a, b) => i(a) - i(b)); }   // los himnos nuevos quedan al final
+  return l;
+}
+function elegirOrden(v) {
+  if (v === 'mio' && !miOrden().length) guardar('mi-orden', enOrden().map(c => c.n).join(','));   // parte del orden que se estaba viendo
+  orden = v; guardar('orden', v); buscarInicio(); buscar();
+}
+// deja guardado el lugar nuevo de un himno, también si la lista está filtrada por tonalidad
+function soltarEn(ol, li) {
+  const n = +li.dataset.n, antes = li.previousElementSibling, desp = li.nextElementSibling, l = enOrden().map(c => c.n).filter(x => x !== n);
+  l.splice(antes ? l.indexOf(+antes.dataset.n) + 1 : desp ? l.indexOf(+desp.dataset.n) : 0, 0, n);
+  guardar('mi-orden', l.join(','));
+  if (ol === $('u-contenido')) buscar(); else buscarInicio();
+}
+function arrastrable(ol) {
+  let li = null, va = false, espera = 0, y = 0, y0 = 0, dy = 0, cuadro = 0, frena = false;
+  const caja = () => ol.closest('#p-cuerpo');
+  const seguir = () => {
+    li.style.transform = '';
+    let r = li.getBoundingClientRect();
+    for (let v; (v = li.previousElementSibling) && y - dy < v.getBoundingClientRect().top + v.offsetHeight / 2;) li.after(v);
+    for (let v; (v = li.nextElementSibling) && y - dy + r.height > v.getBoundingClientRect().top + v.offsetHeight / 2;) li.before(v);
+    r = li.getBoundingClientRect(); li.style.transform = `translateY(${y - dy - r.top}px)`;
+  };
+  const paso = () => {        // cerca del borde la lista avanza sola
+    if (!va) return;
+    const c = caja(), q = c?.getBoundingClientRect(), b = ol.parentElement.querySelector('.buscador')?.getBoundingClientRect();
+    const a = c ? q.top : Math.max(0, b ? b.bottom : 0), z = c ? q.bottom : innerHeight, g = ol.getBoundingClientRect();
+    const v = y < a + 72 && y < y0 - 8 && g.top < a ? -(a + 72 - y) : y > z - 72 && y > y0 + 8 && g.bottom > z ? y - (z - 72) : 0;
+    if (v) { (c || window).scrollBy({top: Math.max(-24, Math.min(24, v / 3)), behavior: 'instant'}); seguir(); }
+    cuadro = requestAnimationFrame(paso);
+  };
+  const tomar = () => { va = true; dy = y - li.getBoundingClientRect().top; li.classList.add('lleva'); navigator.vibrate?.(15); getSelection()?.removeAllRanges(); cuadro = requestAnimationFrame(paso); };
+  const fin = guarda => {
+    clearTimeout(espera); cancelAnimationFrame(cuadro);
+    if (va) { li.style.transform = ''; li.classList.remove('lleva'); soltarEn(ol, li); frena = guarda; setTimeout(() => frena = false, 80); }
+    va = false; li = null;
+  };
+  ol.addEventListener('pointerdown', e => {
+    if (!ol.classList.contains('movible') || li || e.button || e.target.closest('.oir')) return;
+    li = e.target.closest('li'); if (!li) return;
+    y = y0 = e.clientY;
+    if (e.target.closest('.asa')) tomar(); else espera = setTimeout(tomar, 350);
+  });
+  addEventListener('pointermove', e => { if (!li) return; y = e.clientY; if (va) seguir(); else if (Math.abs(y - y0) > 8) fin(); });
+  addEventListener('pointerup', () => li && fin(true));
+  addEventListener('pointercancel', () => li && fin(true));
+  ol.addEventListener('touchmove', e => { if (va) e.preventDefault(); }, {passive: false});
+  ol.addEventListener('contextmenu', e => { if (ol.classList.contains('movible')) e.preventDefault(); });
+  ol.addEventListener('dragstart', e => e.preventDefault());
+  ol.addEventListener('click', e => { if (frena) { e.stopPropagation(); e.preventDefault(); frena = false; } }, true);
+}
+arrastrable($('u-contenido')); arrastrable($('p-contenido'));
+$('u-orden').onchange = $('p-orden').onchange = e => elegirOrden(e.target.value);
 function filtrar(texto, tono) {
-  const q = llano(texto), l = tono ? cantos.filter(c => tonosDe(c).includes(tono)) : cantos;
+  const q = llano(texto), l = tono ? enOrden().filter(c => tonosDe(c).includes(tono)) : enOrden();
   if (/^\d+$/.test(q)) {      // por número: primero el exacto, luego los que empiezan así y los títulos que lo llevan
     const grado = c => +q === c.n ? 0 : String(c.n).startsWith(q) ? 1 : llano(c.titulo).includes(q) ? 2 : 3;
     return l.map(c => [c, grado(c)]).filter(x => x[1] < 3).sort((a, b) => a[1] - b[1]).map(x => x[0]);
@@ -731,7 +805,8 @@ function filtrar(texto, tono) {
 }
 function buscarInicio() {
   const l = filtrar($('u-buscar').value, $('u-tono').value), h = $('u-hallados');
-  listaCantos($('u-contenido'), l);
+  const mueve = orden === 'mio' && !$('u-buscar').value.trim();
+  listaCantos($('u-contenido'), l, mueve); $('u-orden').value = $('p-orden').value = orden; $('u-pista').hidden = !mueve;
   h.hidden = l.length === cantos.length;
   h.textContent = !l.length ? 'No aparece entre estos himnos. Prueba con otra palabra o con todas las tonalidades.' : l.length === 1 ? '1 himno' : `${l.length} himnos`;
 }
@@ -739,14 +814,15 @@ $('u-buscar').oninput = $('u-tono').onchange = buscarInicio;
 $('u-buscar').onkeydown = $('buscar').onkeydown = e => { if (e.key === 'Enter') e.target.blur(); };
 $('u-ir-buscar').onclick = () => { $('u-buscar').focus({preventScroll: true}); $('u-buscar').closest('.pliego').scrollIntoView({block: 'start'}); };
 function llenarTonos() {
-  const orden = 'Do Re Mi Fa Sol La Si'.split(' '), n = {};
+  const n = {};
   cantos.forEach(c => new Set(tonosDe(c)).forEach(t => n[t] = (n[t] || 0) + 1));
-  const l = Object.keys(n).sort((a, b) => orden.indexOf(a.split(' ')[0]) - orden.indexOf(b.split(' ')[0]) || a.localeCompare(b, 'es'));
+  const l = Object.keys(n).sort((a, b) => TONICAS.indexOf(a.split(' ')[0]) - TONICAS.indexOf(b.split(' ')[0]) || a.localeCompare(b, 'es'));
   for (const s of [$('u-tono'), $('p-tono')]) s.append(...l.map(t => { const o = el('option', `${t} (${n[t]})`); o.value = t; return o; }));
 }
 function buscar() {
   const q = $('buscar').value.trim() || $('p-tono').value, l = filtrar($('buscar').value, $('p-tono').value);
-  listaCantos($('p-contenido'), l);
+  const mueve = orden === 'mio' && !$('buscar').value.trim();
+  listaCantos($('p-contenido'), l, mueve); $('p-pista').hidden = !mueve;
   $('p-nada').hidden = !!l.length;
   $('p-marcas').hidden = $('t-minis').hidden = $('p-minis').hidden = !!q;
 }

@@ -53,8 +53,8 @@
       <h2>Himnos</h2>
       <div class="buscador" role="search">
         <input type="search" id="u-buscar" placeholder="Número, título o letra" aria-label="Buscar por número, título o letra" autocomplete="off" enterkeyhint="search">
-        <select id="u-tono" class="tono" aria-label="Tonalidad"><option value="">Todas las tonalidades</option></select>
-        <p id="u-hallados" role="status" hidden></p>
+        <select id="u-tono" class="tono" aria-label="Tonalidad"><option value="">Todas las tonalidades</option></select><select id="u-orden" class="tono" aria-label="Orden de la lista"><option value="numero">Por número</option><option value="alfabeto">Alfabético</option><option value="tono">Por tono</option><option value="mio">Mi orden</option></select>
+        <p id="u-pista" class="pista-orden" hidden>Mantén presionado un himno y súbelo o bájalo.</p><p id="u-hallados" role="status" hidden></p>
       </div>
       <ol class="contenido" id="u-contenido"><li>Cargando los himnos…</li></ol>
       <p class="nota">Estos himnos pasarán más adelante a la carpeta oficial del coro. Los audios son instrumentales y parten con un compás de conteo. Mientras suenan, la letra avanza en pantalla.</p>
@@ -118,7 +118,7 @@
   </nav>
   <aside id="panel" hidden aria-label="Himnos">
     <div class="p-cab"><input type="search" id="buscar" placeholder="Número, título o letra" aria-label="Buscar por número, título o letra" autocomplete="off" enterkeyhint="search"><button id="p-cerrar" class="ico" type="button" aria-label="Cerrar"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
-    <div class="p-tono"><select id="p-tono" class="tono" aria-label="Tonalidad"><option value="">Todas las tonalidades</option></select></div>
+    <div class="p-tono"><select id="p-tono" class="tono" aria-label="Tonalidad"><option value="">Todas las tonalidades</option></select><select id="p-orden" class="tono" aria-label="Orden de la lista"><option value="numero">Por número</option><option value="alfabeto">Alfabético</option><option value="tono">Por tono</option><option value="mio">Mi orden</option></select><p id="p-pista" class="pista-orden" hidden>Mantén presionado un himno y súbelo o bájalo.</p></div>
     <div id="p-cuerpo">
       <div id="p-marcas"></div>
       <ol class="contenido" id="p-contenido"></ol>

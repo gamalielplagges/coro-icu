@@ -239,6 +239,19 @@ footer .lema{font:italic 400 24px/32px Alegreya,Georgia,serif}
 @media(max-width:760px){.buscador{grid-template-columns:minmax(0,1fr);margin:0 -8px 8px;padding:8px}}
 @media print{.buscador{display:none}}
 
+/* orden de la lista (src/orden.py) */
+.buscador{grid-template-columns:minmax(0,1fr) minmax(0,240px) minmax(0,176px)}
+.pista-orden{grid-column:1/-1;color:var(--suave)}
+.p-tono{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px}
+#u-contenido.movible{columns:1}
+.movible li{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.asa{flex:none;width:48px;height:48px;display:grid;place-content:center;border-radius:16px;color:var(--suave);cursor:grab;touch-action:none}
+.movible .lleva{position:relative;z-index:1;border-radius:16px;border-color:#0000;background:var(--macizo);box-shadow:var(--filo),var(--sombra);cursor:grabbing}
+.movible .ir:active{background:none!important}
+.movible .lleva{margin:0 -8px;padding:0 8px}
+.lleva .asa{cursor:grabbing;color:var(--oro)}
+@media(max-width:760px){.buscador{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.buscador input{grid-column:1/-1}}
+
 #candado{min-height:100vh;min-height:100dvh;display:grid;place-content:center;padding:16px}
 .placa{display:grid;justify-items:center;width:min(400px,calc(100vw - 32px));padding:40px 24px 16px;text-align:center;border-radius:24px;background:var(--v1);box-shadow:var(--filo),var(--sombra);-webkit-backdrop-filter:blur(24px) saturate(1.6);backdrop-filter:blur(24px) saturate(1.6)}
 .placa img{width:168px;height:auto;filter:drop-shadow(0 4px 8px rgba(0,0,0,.6))}
