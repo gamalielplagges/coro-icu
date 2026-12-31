@@ -13,15 +13,20 @@ const TOCAR = 'M8 5l11 7-11 7z', PAUSA = 'M7 5h3v14H7zM14 5h3v14h-3z';
 
 /* ---------- Contraseña ----------
    Todo el contenido está cifrado en c/ (AES-GCM) con una llave al azar. Esa llave viene en c/llave.json,
-   cerrada con la contraseña (PBKDF2). c/indice dice qué archivo es cada nombre. Se arma con herramientas/coro.mjs.
+   cerrada con la contraseña (PBKDF2). c/indice dice dónde está cada archivo: un nombre en c/,
+   o [almacén, nombre, llave] en ../../archivos-coro-N/f/, el almacén común con Biblioteca coral. Se arma con herramientas/coro.mjs.
    La llave se recuerda mientras la app esté abierta. Quien pidió antes recordarla en su teléfono la conserva hasta que toque Salir. */
 let llave = null, indice = {};
 const texto = b => new TextDecoder().decode(b);
 const importar = b => crypto.subtle.importKey('raw', b, 'AES-GCM', false, ['decrypt']);
 const descifrar = (b, nombre, k = llave) => crypto.subtle.decrypt({name: 'AES-GCM', iv: b.slice(0, 12), additionalData: new TextEncoder().encode(nombre)}, k, b.slice(12));
 const traer = f => fetch(f).then(r => { if (!r.ok) throw r; return r.arrayBuffer(); });
-const enC = f => { const n = indice[f]; if (!n) throw Error(`falta ${f}`); return `c/${n}`; };
-const abrirArchivo = (b, f) => descifrar(b, f);
+const enC = f => { const n = indice[f]; if (!n) throw Error(`falta ${f}`); return typeof n === 'string' ? `c/${n}` : `../../archivos-coro-${n[0]}/f/${n[1]}`; };
+const abrirArchivo = async (b, f) => {
+  if (typeof indice[f] === 'string') return descifrar(b, f);
+  const k = await importar(Uint8Array.from(atob(indice[f][2].replace(/-/g, '+').replace(/_/g, '/')), x => x.charCodeAt(0)));
+  return crypto.subtle.decrypt({name: 'AES-GCM', iv: b.slice(0, 12)}, k, b.slice(12));
+};
 const leerArchivo = async f => abrirArchivo(await traer(enC(f)), f);
 const urls = new Map();       // archivo -> promesa de su URL local
 const urlDe = f => { if (!urls.has(f)) urls.set(f, leerArchivo(f).then(b => URL.createObjectURL(new Blob([b], {type: 'image/webp'}))).catch(e => { urls.delete(f); throw e; })); return urls.get(f); };
@@ -1181,10 +1186,10 @@ $('enviar').onkeydown = e => e.stopPropagation();   // las flechas y Escape no m
 async function guardarHojas() {
   if (!window.caches || !('serviceWorker' in navigator)) return;
   await navigator.serviceWorker.ready;
-  const caja = await caches.open('coro-contenido'), url = n => new URL(`c/${n}`, location.href).href;
-  const sirven = new Set(Object.values(indice).map(url)), hay = new Set();
+  const caja = await caches.open('coro-contenido'), url = f => new URL(enC(f), location.href).href;
+  const sirven = new Set(Object.keys(indice).map(url)), hay = new Set();
   for (const r of await caja.keys()) if (sirven.has(r.url)) hay.add(r.url); else await caja.delete(r);
-  const faltan = Object.entries(indice).filter(([f]) => /\.json$|paginas\/(p\d+|minis)\./.test(f)).map(([, n]) => url(n)).filter(u => !hay.has(u));
+  const faltan = Object.keys(indice).filter(f => /\.json$|paginas\/(p\d+|minis)\./.test(f)).map(url).filter(u => !hay.has(u));
   await Promise.all([1, 2, 3].map(async () => { for (let u; u = faltan.shift();) await caja.add(u).catch(() => {}); }));
 }
 
