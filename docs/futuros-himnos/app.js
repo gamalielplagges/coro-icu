@@ -73,7 +73,7 @@ const minutos = s => `${Math.floor(s / 60)}:${dos(Math.floor(s % 60))}`;
 function listaCantos(ol, lista) {
   ol.replaceChildren(...lista.map(c => {
     const li = el('li'), b = el('button', '', 'ir'), d = el('span'), o = el('button', '', 'oir');
-    d.append(el('strong', c.titulo), el('small', `Página ${c.pagina} · ${minutos(c.segundos)}`));
+    d.append(el('strong', c.titulo), el('small', `${c.tono} · ${minutos(c.segundos)}`));
     b.append(d);
     b.onclick = () => { panel(false); ir(c.pagina); };
     o.innerHTML = '<svg viewBox="0 0 24 24"><path d="M4 15v-3a8 8 0 0 1 16 0v3M4 14h3v6H5a1 1 0 0 1-1-1zM20 14h-3v6h2a1 1 0 0 0 1-1z"/></svg>';
@@ -718,15 +718,35 @@ $('p-cerrar').onclick = () => { panel(false); $('b-indice').focus(); };
 
 // Solo letras y números, sin tildes ni espacios: en la partitura las palabras van cortadas en sílabas.
 const llano = s => s.normalize('NFD').toLowerCase().replace(/[^a-z0-9]/g, '');
+// "Re mayor, luego Mi bemol mayor" cuenta en las dos tonalidades
+const tonosDe = c => (c.tono || "").match(/(Do|Re|Mi|Fa|Sol|La|Si)( bemol| sostenido)? (mayor|menor)/g) || [];
+function filtrar(texto, tono) {
+  const q = llano(texto), l = tono ? cantos.filter(c => tonosDe(c).includes(tono)) : cantos;
+  return !q ? l
+    : l.map(c => [c, llano(c.titulo).includes(q) ? 0 : q.length > 3 && tonosDe(c).some(t => llano(t).startsWith(q)) ? 1 : q.length > 3 && c.letra.includes(q) ? 2 : 3]).filter(x => x[1] < 3).sort((a, b) => a[1] - b[1]).map(x => x[0]);
+}
+function buscarInicio() {
+  const l = filtrar($('u-buscar').value, $('u-tono').value), h = $('u-hallados');
+  listaCantos($('u-contenido'), l);
+  h.hidden = l.length === cantos.length;
+  h.textContent = !l.length ? 'No aparece entre estos himnos. Prueba con otra palabra o con todas las tonalidades.' : l.length === 1 ? '1 himno' : `${l.length} himnos`;
+}
+$('u-buscar').oninput = $('u-tono').onchange = buscarInicio;
+$('u-buscar').onkeydown = $('buscar').onkeydown = e => { if (e.key === 'Enter') e.target.blur(); };
+$('u-ir-buscar').onclick = () => { $('u-buscar').focus({preventScroll: true}); $('u-buscar').closest('.pliego').scrollIntoView({block: 'start'}); };
+function llenarTonos() {
+  const orden = 'Do Re Mi Fa Sol La Si'.split(' '), n = {};
+  cantos.forEach(c => new Set(tonosDe(c)).forEach(t => n[t] = (n[t] || 0) + 1));
+  const l = Object.keys(n).sort((a, b) => orden.indexOf(a.split(' ')[0]) - orden.indexOf(b.split(' ')[0]) || a.localeCompare(b, 'es'));
+  for (const s of [$('u-tono'), $('p-tono')]) s.append(...l.map(t => { const o = el('option', `${t} (${n[t]})`); o.value = t; return o; }));
+}
 function buscar() {
-  const q = llano($('buscar').value);
-  const l = !q ? cantos
-    : cantos.map(c => [c, llano(c.titulo).includes(q) ? 0 : q.length > 3 && c.letra.includes(q) ? 1 : 2]).filter(x => x[1] < 2).sort((a, b) => a[1] - b[1]).map(x => x[0]);
+  const q = $('buscar').value.trim() || $('p-tono').value, l = filtrar($('buscar').value, $('p-tono').value);
   listaCantos($('p-contenido'), l);
   $('p-nada').hidden = !!l.length;
   $('p-marcas').hidden = $('t-minis').hidden = $('p-minis').hidden = !!q;
 }
-$('buscar').oninput = buscar;
+$('buscar').oninput = $('p-tono').onchange = buscar;
 
 function avisar(t) {
   $('aviso').textContent = t; $('aviso').classList.add('ver');
@@ -825,7 +845,7 @@ desbloqueada.then(() => Promise.all([json('cantos.json'), json('textos.json').ca
   $('u-tapa').src = chicas[1];
   $('a-canto').append(...cantos.map(c => { const o = el('option', c.titulo); o.value = c.n; return o; }));
   canto = cantos[0];
-  listaCantos($('u-contenido'), cantos); buscar();
+  llenarTonos(); buscarInicio(); buscar();
   pintarAudio(); segunDireccion();
   json('letra.json').then(l => { letras = Object.fromEntries(l.map(c => [c.n, c])); moverLinea(); }).catch(() => {});
   json('sincronia.json').then(l => { puntos = Object.fromEntries(l.map(c => [c.n, c.puntos])); moverLinea(); }).catch(() => {});

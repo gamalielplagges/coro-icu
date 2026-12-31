@@ -41,6 +41,7 @@
       <h1 id="u-cuantos">Himnos en partitura y audio</h1>
       <div class="botones">
         <button class="lleno" id="u-leer" type="button">Abrir los himnos</button>
+        <button class="linea" id="u-ir-buscar" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.5 4a6.500 6.500 0 1 1 0 13 6.500 6.500 0 0 1 0-13zM15.200 15.200L20 20"/></svg>Buscar un himno</button>
         <button class="linea" id="u-seguir" type="button" hidden></button>
       </div>
       <h2 id="t-voz">¿Qué voz quieres oír?</h2>
@@ -50,6 +51,11 @@
   <main>
     <section class="pliego">
       <h2>Himnos</h2>
+      <div class="buscador" role="search">
+        <input type="search" id="u-buscar" placeholder="Buscar por título o letra" aria-label="Buscar por título o letra" autocomplete="off" enterkeyhint="search">
+        <select id="u-tono" class="tono" aria-label="Tonalidad"><option value="">Todas las tonalidades</option></select>
+        <p id="u-hallados" role="status" hidden></p>
+      </div>
       <ol class="contenido" id="u-contenido"><li>Cargando los himnos…</li></ol>
       <p class="nota">Estos himnos pasarán más adelante a la carpeta oficial del coro. Los audios son instrumentales y parten con un compás de conteo. Mientras suenan, la letra avanza en pantalla.</p>
     </section>
@@ -112,6 +118,7 @@
   </nav>
   <aside id="panel" hidden aria-label="Himnos">
     <div class="p-cab"><input type="search" id="buscar" placeholder="Título o letra" aria-label="Buscar por título o letra" autocomplete="off" enterkeyhint="search"><button id="p-cerrar" class="ico" type="button" aria-label="Cerrar"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+    <div class="p-tono"><select id="p-tono" class="tono" aria-label="Tonalidad"><option value="">Todas las tonalidades</option></select></div>
     <div id="p-cuerpo">
       <div id="p-marcas"></div>
       <ol class="contenido" id="p-contenido"></ol>
