@@ -130,7 +130,7 @@ const minutos = s => `${Math.floor(s / 60)}:${dos(Math.floor(s % 60))}`;
 function listaCantos(ol, lista) {
   ol.replaceChildren(...lista.map(c => {
     const li = el('li'), b = el('button', '', 'ir'), d = el('span'), o = el('button', '', 'oir');
-    d.append(el('strong', c.titulo), el('small', `Página ${c.pagina} · ${minutos(c.segundos)}`));
+    d.append(el('strong', c.titulo), el('small', `Página ${c.pagina} · ${c.tono ? `${c.tono} · ` : ''}${minutos(c.segundos)}`));
     b.append(el('b', String(c.n)));
     b.append(d);
     b.onclick = () => { panel(false); ir(c.pagina); };
@@ -1064,15 +1064,37 @@ $('p-cerrar').onclick = () => { panel(false); $('b-indice').focus(); };
 
 // Solo letras y números, sin tildes ni espacios: en la partitura las palabras van cortadas en sílabas.
 const llano = s => s.normalize('NFD').toLowerCase().replace(/[^a-z0-9]/g, '');
+// un canto que cambia de tono ("La menor, luego La mayor") cuenta en las dos tonalidades
+const tonosDe = c => (c.tono || '').match(/(Do|Re|Mi|Fa|Sol|La|Si)( bemol| sostenido)? (mayor|menor)/g) || [];
+function filtrar(texto, tono) {
+  const q = llano(texto), l = tono ? cantos.filter(c => tonosDe(c).includes(tono)) : cantos;
+  if (!q) return l;
+  const grado = /^\d+$/.test(q) ? c => +q === c.n ? 0 : String(c.n).startsWith(q) ? 1 : 3
+    : c => llano(c.titulo).includes(q) ? 0 : q.length > 3 && tonosDe(c).some(t => llano(t).startsWith(q)) ? 1 : q.length > 3 && c.letra.includes(q) ? 2 : 3;
+  return l.map(c => [c, grado(c)]).filter(x => x[1] < 3).sort((a, b) => a[1] - b[1]).map(x => x[0]);
+}
+function buscarInicio() {
+  const l = filtrar($('u-buscar').value, $('u-tono').value), h = $('u-hallados');
+  listaCantos($('u-contenido'), l);
+  h.hidden = l.length === cantos.length;
+  h.textContent = !l.length ? 'No aparece en la carpeta. Prueba con otra palabra o con todas las tonalidades.' : l.length === 1 ? '1 canto' : `${l.length} cantos`;
+}
+$('u-buscar').oninput = $('u-tono').onchange = buscarInicio;
+$('u-buscar').onkeydown = $('buscar').onkeydown = e => { if (e.key === 'Enter') e.target.blur(); };
+$('u-ir-buscar').onclick = () => { $('u-buscar').focus({preventScroll: true}); $('u-buscar').closest('.pliego').scrollIntoView({block: 'start'}); };
+function llenarTonos() {
+  const orden = 'Do Re Mi Fa Sol La Si'.split(' '), n = {};
+  cantos.forEach(c => new Set(tonosDe(c)).forEach(t => n[t] = (n[t] || 0) + 1));
+  const l = Object.keys(n).sort((a, b) => orden.indexOf(a.split(' ')[0]) - orden.indexOf(b.split(' ')[0]) || a.localeCompare(b, 'es'));
+  for (const s of [$('u-tono'), $('p-tono')]) { s.append(...l.map(t => { const o = el('option', `${t} (${n[t]})`); o.value = t; return o; })); s.hidden = !l.length; }
+}
 function buscar() {
-  const q = llano($('buscar').value), num = /^\d+$/.test(q);
-  const l = !q ? cantos : num ? cantos.filter(c => String(c.n).startsWith(q))
-    : cantos.map(c => [c, llano(c.titulo).includes(q) ? 0 : q.length > 3 && c.letra.includes(q) ? 1 : 2]).filter(x => x[1] < 2).sort((a, b) => a[1] - b[1]).map(x => x[0]);
+  const q = $('buscar').value.trim() || $('p-tono').value, l = filtrar($('buscar').value, $('p-tono').value);
   listaCantos($('p-contenido'), l);
   $('p-nada').hidden = !!l.length;
   $('p-marcas').hidden = $('t-minis').hidden = $('p-minis').hidden = !!q;
 }
-$('buscar').oninput = buscar;
+$('buscar').oninput = $('p-tono').onchange = buscar;
 
 function avisar(t) {
   $('aviso').textContent = t; $('aviso').classList.add('ver');
@@ -1183,7 +1205,7 @@ desbloqueada.then(() => Promise.all([json('cantos.json'), json('textos.json').ca
   chica(1).then(u => { $('u-tapa').src = u; }).catch(() => {});
   $('a-canto').append(...cantos.map(c => { const o = el('option', titulo(c)); o.value = c.n; return o; }));
   canto = cantos[0];
-  listaCantos($('u-contenido'), cantos); buscar();
+  llenarTonos(); buscarInicio(); buscar();
   pintarAudio(); segunDireccion();
   json('letra.json').then(l => { letras = Object.fromEntries(l.map(c => [c.n, c])); moverLinea(); }).catch(() => {});
   json('sincronia.json').then(l => { puntos = Object.fromEntries(l.map(c => [c.n, c.puntos])); moverLinea(); }).catch(() => {});

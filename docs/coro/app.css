@@ -299,3 +299,15 @@ footer .lema{font:italic 400 24px/32px Alegreya,Georgia,serif}
 @media(max-height:480px) and (min-width:560px) and (max-width:999px){#audio{grid-template-columns:minmax(0,1fr) auto auto auto auto}#n-abrir{order:1}#notas{padding-block:0;grid-template-columns:minmax(0,1fr) auto auto 220px}#n-voces{grid-column:1;grid-row:2}#n-donde{grid-column:1}#n-veloz{grid-column:3}#n-cerrar{grid-column:4;justify-self:end}#n-veloz{grid-column:2/4}.n-fila{grid-column:2/-1;grid-row:2;width:344px}}
 @media print{#notas{display:none}}
 /*fin tocar*/
+
+/* buscador (buscador-carpeta/buscador.py) */
+.buscador{position:sticky;top:0;z-index:2;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,280px);gap:8px;margin:0 -16px 8px;padding:16px;border-radius:16px;background:var(--macizo)}
+.buscador input,.tono{width:100%;height:48px;padding:0 16px;border:0;border-radius:16px;background:var(--v2);box-shadow:var(--filo2);color:inherit;font:inherit;font-size:18px;appearance:none;-webkit-appearance:none}
+.tono{padding-right:40px;background:var(--flecha) right 12px center/20px no-repeat,var(--v2);text-overflow:ellipsis;cursor:pointer}
+.tono option{background:var(--macizo);color:var(--tinta)}
+.buscador input::placeholder{color:var(--suave);opacity:1}
+#u-hallados{grid-column:1/-1;color:var(--suave)}
+#u-ir-buscar{display:inline-flex;align-items:center;justify-content:center;gap:8px}
+.p-tono{padding:0 16px 16px}
+@media(max-width:760px){.buscador{grid-template-columns:minmax(0,1fr);margin:0 -8px 8px;padding:8px}}
+@media print{.buscador{display:none}}
