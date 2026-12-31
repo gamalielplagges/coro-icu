@@ -7,7 +7,7 @@ const guardar = (k, v) => { try { localStorage.setItem('futuros-' + k, v); } cat
 const leer = k => { try { return localStorage.getItem('futuros-' + k); } catch { return null; } };
 const el = (tag, texto, clase) => { const e = document.createElement(tag); if (texto) e.textContent = texto; if (clase) e.className = clase; if (tag === 'button') e.type = 'button'; return e; };
 const PROPORCION = 11 / 8.5;
-let PAGINAS = 4;           // portada, lista, partituras y contraportada: se calcula al cargar cantos.json
+let PAGINAS = 4;           // portada, partituras y contraportada: se calcula al cargar cantos.json
 const VOCES = ['General', 'Soprano', 'Contralto', 'Tenor', 'Bajo'];
 const TOCAR = 'M8 5l11 7-11 7z', PAUSA = 'M7 5h3v14H7zM14 5h3v14h-3z';
 
@@ -62,6 +62,11 @@ let ancho = 0, alto = 0;   // tamaño de una página sin zoom
 let z = 1, px = 0, py = 0; // zoom y desplazamiento
 let giro = null;           // hoja doblándose: {a, b, base, x, y, destino}
 let cuadro = 0;
+if (!leer('sin-lista')) {      // el libro ya no trae la hoja con la lista: lo guardado en este aparato se corre una página
+  guardar('sin-lista', 1);
+  if (+leer('ultima') > 2) guardar('ultima', +leer('ultima') - 1);
+  if (leer('marcas')) guardar('marcas', [...new Set(leer('marcas').split(',').map(p => +p - 1 || 1))].join(','));
+}
 const marcas = new Set((leer('marcas') || '').split(',').filter(Boolean).map(Number));
 
 const cantoDe = p => cantos.find(c => p >= c.pagina && p < c.pagina + c.paginas);
