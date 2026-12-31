@@ -74,7 +74,7 @@ function listaCantos(ol, lista) {
   ol.replaceChildren(...lista.map(c => {
     const li = el('li'), b = el('button', '', 'ir'), d = el('span'), o = el('button', '', 'oir');
     d.append(el('strong', c.titulo), el('small', `${c.tono} · ${minutos(c.segundos)}`));
-    b.append(d);
+    b.append(el('b', String(c.n)), d);
     b.onclick = () => { panel(false); ir(c.pagina); };
     o.innerHTML = '<svg viewBox="0 0 24 24"><path d="M4 15v-3a8 8 0 0 1 16 0v3M4 14h3v6H5a1 1 0 0 1-1-1zM20 14h-3v6h2a1 1 0 0 0 1-1z"/></svg>';
     o.setAttribute('aria-label', `Escuchar ${c.titulo}`);
@@ -722,6 +722,10 @@ const llano = s => s.normalize('NFD').toLowerCase().replace(/[^a-z0-9]/g, '');
 const tonosDe = c => (c.tono || "").match(/(Do|Re|Mi|Fa|Sol|La|Si)( bemol| sostenido)? (mayor|menor)/g) || [];
 function filtrar(texto, tono) {
   const q = llano(texto), l = tono ? cantos.filter(c => tonosDe(c).includes(tono)) : cantos;
+  if (/^\d+$/.test(q)) {      // por número: primero el exacto, luego los que empiezan así y los títulos que lo llevan
+    const grado = c => +q === c.n ? 0 : String(c.n).startsWith(q) ? 1 : llano(c.titulo).includes(q) ? 2 : 3;
+    return l.map(c => [c, grado(c)]).filter(x => x[1] < 3).sort((a, b) => a[1] - b[1]).map(x => x[0]);
+  }
   return !q ? l
     : l.map(c => [c, llano(c.titulo).includes(q) ? 0 : q.length > 3 && tonosDe(c).some(t => llano(t).startsWith(q)) ? 1 : q.length > 3 && c.letra.includes(q) ? 2 : 3]).filter(x => x[1] < 3).sort((a, b) => a[1] - b[1]).map(x => x[0]);
 }

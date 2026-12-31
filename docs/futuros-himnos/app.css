@@ -79,7 +79,7 @@ main{display:grid;gap:64px;padding-bottom:32px}
 .contenido{list-style:none}
 #u-contenido{columns:2;column-gap:48px}
 .contenido li{display:flex;align-items:center;break-inside:avoid;border-bottom:1px solid var(--raya)}
-.contenido .ir{display:grid;grid-template-columns:minmax(0,1fr);flex:1;align-items:start;text-align:start;padding:12px 0;border-radius:8px}
+.contenido .ir{display:grid;grid-template-columns:48px minmax(0,1fr);flex:1;align-items:start;text-align:start;padding:12px 0;border-radius:8px}
 .contenido b{font:800 24px/24px Alegreya,Georgia,serif;color:var(--oro);font-variant-numeric:lining-nums}
 .contenido strong{display:block;font:700 19px/24px "Alegreya Sans",sans-serif}
 .contenido small{display:block;font-size:16px;color:var(--suave)}
