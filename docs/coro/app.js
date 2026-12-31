@@ -181,6 +181,7 @@ function abrir(p) {
 }
 
 function cerrar() {
+  notas.cerrar();
   if (abierto) { cancelAnimationFrame(cuadro); giro = null; abierto = false; pausar(); panel(false); }
   $('lector').hidden = true; $('inicio').hidden = false;
   document.documentElement.classList.remove('leyendo');
@@ -264,6 +265,7 @@ function pintar() {
   if (marcada) $('cinta').style.left = (marcada === derecha(pag) ? lomo + w * .86 : w * .08) + 'px';
   $('b-zoom').setAttribute('aria-pressed', z > 1.02);
   $('b-zoom').setAttribute('aria-label', z > 1.02 ? 'Ver la página completa' : 'Acercar la página');
+  notas.marca();
   if (!giro) controles();
 }
 
@@ -435,6 +437,7 @@ const levantar = e => {
     giro.destino = fin < 0 ? giro.b : giro.a;
     soltar(fin);
   } else if (!g.tipo && e.type === 'pointerup') {
+    if (notas.abierta) { notas.toque(e); return; }
     if (e.timeStamp - toque < 320) { toque = 0; clearTimeout(levantar.espera); alternar(g.x, g.y); return; }
     toque = e.timeStamp;
     const dir = g.x > W * .75 ? 1 : g.x < W * .25 ? -1 : 0;    // un toque en el borde pasa la hoja
@@ -554,6 +557,7 @@ function pintarAudio() {
     if (listo || !quiere) $('a-tiempo').textContent = `${minutos(t)} / ${minutos(dur)}`;
   }
   if (canto) $('a-canto').value = canto.n;
+  $('n-abrir').hidden = !canto?.notas;
   moverLinea();
   document.querySelectorAll('.voces button').forEach(b => b.setAttribute('aria-pressed', b.dataset.voz === voz));
 }
@@ -567,10 +571,11 @@ function audioSegunPagina() {
 }
 
 function verAudio(ver) {
+  notas.cerrar();
   $('audio').hidden = !ver; $('b-audio').setAttribute('aria-expanded', ver);
   if (ver) moverLinea(); else pausar();
 }
-$('b-audio').onclick = () => { panel(false); verAudio($('audio').hidden); };
+$('b-audio').onclick = () => { panel(false); verAudio($('audio').hidden && !notas.abierta); };
 $('a-cerrar').onclick = () => { verAudio(false); $('b-audio').focus(); };
 $('a-tocar').onclick = () => quiere ? pausar() : sonar();
 $('a-canto').onchange = e => { const c = cantos.find(x => x.n === +e.target.value); elegirAudio(c, voz, quiere); ir(c.pagina); };
@@ -802,6 +807,228 @@ $('k-lineas').onclick = () => { if (!$('letra').classList.contains('grande')) ag
 new ResizeObserver(() => { altoLetra(); centrarLetra(true); }).observe($('k-lineas'));
 addEventListener('keydown', e => { if (e.key === 'Escape' && $('letra').classList.contains('grande') && !$('letra').hidden && $('panel').hidden && !$('enviar').open) { e.stopPropagation(); agrandarLetra(false); } }, true);
 
+/*tocar*/
+/* ---------- Tocar notas ----------
+   Escuchar la partitura nota por nota, sin editar. audio/notas-NN.json trae cada compás con su lugar en la hoja (612 x 792)
+   y lo que canta cada voz: V[voz] = [inicio, duración, [[midi, grado, alteración, x, y]…], ligada a la que sigue].
+   Los sonidos son los mismos del editor: audio/piano-36.mp3, cada tres semitonos. Lo arma tocar.py. */
+
+const notas = (() => {
+  const VOZ = ['Soprano', 'Contralto', 'Tenor', 'Bajo'], NOM = ['Do', 'Re', 'Mi', 'Fa', 'Sol', 'La', 'Si'], PAN = [-.3, -.5, .5, .3];
+  const SIGNO = {0: '', 1: '♯', '-1': '♭', 2: '𝄪', '-2': '♭♭'}, NS = 'http://www.w3.org/2000/svg';
+  let abierta = false, S = null, c = null, sel = null, voces = [true, true, true, true], suena = null, cerca = false, pide = 0;
+  const datos = new Map(), marco = document.createElementNS(NS, 'svg');
+  marco.setAttribute('viewBox', '0 0 612 792'); marco.setAttribute('class', 'n-marco'); marco.setAttribute('aria-hidden', 'true');
+
+  /* datos: cifrados en las apps con contraseña; tal cual en la rosada */
+  const abrirN = f => typeof leerArchivo === 'function' ? leerArchivo(f) : fetch(f).then(r => { if (!r.ok) throw r; return r.arrayBuffer(); });
+  const cargar = k => {
+    if (!datos.has(k.n)) datos.set(k.n, abrirN(`audio/notas-${dos(k.n)}.json`).then(b => JSON.parse(new TextDecoder().decode(b))).catch(e => { datos.delete(k.n); throw e; }));
+    return datos.get(k.n);
+  };
+  const tiempos = i => [...new Set(S.c[i].V.flatMap(v => v.map(q => q[0])))].sort((a, b) => a - b);
+  const nota = (i, t, v) => S.c[i].V[v].find(q => q[0] <= t + .01 && q[0] + q[1] > t + .01);     // la que empieza o sigue sonando
+  const equis = (i, t) => { const b = S.c[i], k = Object.keys(b.X).find(k => Math.abs(k - t) < .03); return k != null ? b.X[k] : b.V.flat().find(q => Math.abs(q[0] - t) < .01)?.[2][0]?.[3] ?? (b.x[0] + b.x[1]) / 2; };
+  const nombre = h => `${NOM[h[1] % 7]}${SIGNO[h[2]]}`;
+  const silaba = (i, t) => { const s = S.c[i].s, k = Object.keys(s).filter(k => +k <= t + .02).sort((a, b) => b - a)[0]; return k ? s[k] : ''; };
+  const enHoja = p => p === izquierda(pag) || p === derecha(pag);
+
+  /* sonido */
+  let ctx = null, listo = null, turnoN = 0, cuadroN = 0, vivas = [];
+  const piano = {}, salida = [];
+  function encender() {
+    if (!ctx) {
+      try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch {}
+      ctx = new (window.AudioContext || window.webkitAudioContext)();
+      const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -10; comp.connect(ctx.destination);
+      PAN.forEach((p, v) => { const g = salida[v] = ctx.createGain(), l = ctx.createStereoPanner?.(); g.gain.value = .85; if (l) { l.pan.value = p; g.connect(l).connect(comp); } else g.connect(comp); });
+    }
+    if (ctx.state !== 'running') ctx.resume();
+    listo ??= Promise.all(Array.from({length: 17}, (_, i) => 36 + 3 * i).map(async m => { const b = await abrirN(`audio/piano-${m}.mp3`); piano[m] = await new Promise((s, n) => ctx.decodeAudioData(b, s, n)); })).catch(e => { listo = null; throw e; });
+    return listo;
+  }
+  function tecla(m, t, d, v) {
+    const b = Math.max(36, Math.min(84, 36 + 3 * Math.round((m - 36) / 3))), s = ctx.createBufferSource(), g = ctx.createGain(), f = t + Math.max(.05, d - .06);
+    s.buffer = piano[b]; s.playbackRate.value = 2 ** ((m - b) / 12);
+    g.gain.setValueAtTime(1, t); g.gain.setValueAtTime(1, f); g.gain.setTargetAtTime(0, f, .05);
+    s.connect(g).connect(salida[v]); s.start(t); s.stop(t + d + .4);
+    const x = {s, g}; vivas.push(x); s.onended = () => { vivas = vivas.filter(y => y !== x); };
+  }
+  function callar() {
+    turnoN++; cancelAnimationFrame(cuadroN);
+    for (const {s, g} of vivas) try { g.gain.cancelScheduledValues(ctx.currentTime); g.gain.setTargetAtTime(0, ctx.currentTime, .03); s.stop(ctx.currentTime + .2); } catch {}
+    vivas = []; suena = null; botones();
+  }
+  async function tocar(modo) {
+    if (!sel) return;
+    callar();
+    const mio = turnoN, cargando = !piano[84];
+    if (cargando) $('n-donde').textContent = 'Cargando el sonido…';
+    try { await encender(); } catch { if (mio === turnoN) { pintarNotas(); avisar('No se pudo cargar el sonido. Revisa tu conexión y toca otra vez.'); } return; }
+    if (mio !== turnoN || !abierta || !sel) return;
+    if (cargando) pintarNotas();
+    const t0 = ctx.currentTime + .06;
+    if (modo === 'acorde') {
+      voces.forEach((si, v) => { if (si) nota(sel.i, sel.t, v)?.[2].forEach(h => tecla(h[0], t0, 2.2, v)); });
+      return;
+    }
+    // compás: el compás entero; seguir: desde aquí hasta el final de la partitura, en el orden en que está escrita
+    const fin = modo === 'compas' ? sel.i + 1 : S.c.length, ini = modo === 'compas' ? 0 : sel.t, pasos = [], ev = [];
+    let t = t0;
+    for (let i = sel.i; i < fin; i++) {
+      const b = S.c[i], s = 60 / b.b / velocidad, des = i === sel.i ? ini : 0;
+      for (const x of tiempos(i)) if (x >= des - .01) pasos.push({i, t: x, a: t + (x - des) * s});
+      b.V.forEach((l, v) => { if (voces[v]) for (const q of l) if (q[0] >= des - .01) for (const h of q[2]) {
+        const a = t + (q[0] - des) * s, d = q[1] * s, previa = ev.find(e => e.liga && e.v === v && e.m === h[0] && Math.abs(e.a + e.d - a) < .02);
+        if (previa) { previa.d += d; previa.liga = q[3]; } else ev.push({v, m: h[0], a, d, liga: q[3]});
+      } });
+      t += (b.l - des) * s;
+    }
+    ev.sort((a, b) => a.a - b.a);
+    suena = modo; botones();
+    let e = 0, k = -1;
+    const paso = () => {
+      if (mio !== turnoN) return;
+      const y = ctx.currentTime;
+      while (e < ev.length && ev[e].a < y + 1.2) { tecla(ev[e].m, Math.max(ev[e].a, y), ev[e].d, ev[e].v); e++; }
+      let n = k; while (n + 1 < pasos.length && pasos[n + 1].a <= y) n++;
+      if (n !== k) { k = n; sel = {i: pasos[k].i, t: pasos[k].t}; pintarNotas(); aLaVistaN(); }
+      if (y > t + .2) { suena = null; if (modo === 'compas') { sel = {i: sel.i, t: tiempos(sel.i)[0]}; pintarNotas(); } botones(); return; }
+      cuadroN = requestAnimationFrame(paso);
+    };
+    paso();
+  }
+
+  /* lo que se ve */
+  const botones = () => {
+    for (const [id, m, t] of [['n-compas', 'compas', 'Compás'], ['n-seguir', 'seguir', 'Desde aquí']]) { $(id).textContent = suena === m ? 'Parar' : t; $(id).setAttribute('aria-pressed', suena === m); }
+  };
+  function pintarNotas() {
+    const b = sel && S.c[sel.i], s = sel ? silaba(sel.i, sel.t) : '';
+    $('n-donde').textContent = !b ? 'Toca una nota de la partitura' : `${b.n ? `Compás ${b.n}` : 'Anacrusa'}${s ? ` · «${s}»` : ''}`;
+    const solo = voces.every(Boolean);
+    $('n-voces').querySelectorAll('button').forEach((e, v) => {
+      if (v === 4) { e.setAttribute('aria-pressed', solo); return; }
+      const q = b && nota(sel.i, sel.t, v), t = q ? q[2].map(nombre).join(' ') : '–';
+      e.setAttribute('aria-pressed', voces[v]); e.lastElementChild.textContent = t; e.setAttribute('aria-label', `${VOZ[v]}${q ? `, ${t}` : ''}`);
+    });
+    for (const id of ['n-antes', 'n-acorde', 'n-despues', 'n-compas', 'n-seguir']) $(id).disabled = !sel;
+    let g = '';
+    if (b) {
+      const r = (cl, x, w) => `<rect class="${cl}" x="${x}" y="${b.y[0] - 22}" width="${w}" height="${b.y[1] - b.y[0] + 44}" rx="3"/>`;
+      g = r('n-com', b.x[0], b.x[1] - b.x[0]) + r('n-col', equis(sel.i, sel.t) - 8, 16);
+      voces.forEach((si, v) => { if (si) nota(sel.i, sel.t, v)?.[2].forEach(h => { g += `<circle class="n-aro v${v}" cx="${h[3]}" cy="${h[4]}" r="5.6"/>`; }); });
+    }
+    marco.innerHTML = g; marca();
+  }
+  function marca() {           // pone el marco en la hoja que corresponde; pintar() la llama en cada cuadro
+    if (!abierta) return;
+    const p = sel ? c.pagina + S.c[sel.i].p : 0;
+    if (!p || giro || !enHoja(p)) { marco.style.display = 'none'; return; }
+    const h = p === izquierda(pag) ? $('fija-i') : $('fija-d');
+    if (marco.parentNode !== h) h.firstElementChild.after(marco);
+    marco.style.display = '';
+  }
+  function aLaVistaN() {
+    const b = S.c[sel.i], p = c.pagina + b.p;
+    if (giro || gesto) return;
+    if (!enHoja(p)) { if (inicioDe(p) === siguiente(pag)) pasar(1); else mostrar(p); return; }
+    if (z > 1.02) acompañar([0, p, equis(sel.i, sel.t) / 612, (b.y[0] - 24) / 792, (b.y[1] + 24) / 792]);
+  }
+
+  /* elegir */
+  function buscar(p, x, y) {   // compás y momento más cercanos al punto
+    let m = null;
+    S.c.forEach((b, i) => {
+      if (c.pagina + b.p !== p || !tiempos(i).length) return;
+      const d = Math.max(b.y[0] - y, y - b.y[1], 0) + 2 * Math.max(b.x[0] - x, x - b.x[1], 0);
+      if (!m || d < m.d) m = {d, i};
+    });
+    if (!m || m.d > 70) return null;
+    return {i: m.i, t: tiempos(m.i).reduce((a, t) => Math.abs(equis(m.i, t) - x) < Math.abs(equis(m.i, a) - x) ? t : a)};
+  }
+  async function usar(k) {
+    if (S && c === k) return true;
+    const yo = ++pide;
+    try { const d = await cargar(k); if (yo !== pide || !abierta) return false; S = d; c = k; sel = null; return true; }
+    catch { if (yo === pide && abierta) avisar('No se pudieron cargar las notas. Revisa tu conexión y toca otra vez.'); return false; }
+  }
+  async function toque(e) {
+    const h = [$('fija-i'), $('fija-d')].find(h => { const r = h.getBoundingClientRect(); return h.style.visibility !== 'hidden' && r.width && e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom; });
+    if (!h) return;
+    const p = h.id === 'fija-i' ? izquierda(pag) : derecha(pag), k = cantoDe(p), r = h.getBoundingClientRect();
+    if (!k) return;
+    if (!k.notas) { avisar('Este himno todavía no se puede tocar nota por nota.'); return; }
+    const x = (e.clientX - r.left) / r.width * 612, y = (e.clientY - r.top) / r.height * 792, donde = punto(e);
+    encender().catch(() => {});                    // dentro del toque: iPhone no deja partir el sonido después
+    if (!await usar(k)) return;
+    const n = buscar(p, x, y);
+    if (!n) return;
+    callar(); sel = n; pintarNotas(); tocar('acorde');
+    if (!cerca && z <= 1.02 && ancho < 500 && e.pointerType !== 'mouse') { cerca = true; acercar(nivel(), donde.x, donde.y); aLaVistaN(); }   // en el teléfono las notas quedan chicas para el dedo
+  }
+  function mover(d) {
+    if (!sel) return;
+    let i = sel.i, l = tiempos(i), k = l.findIndex(t => Math.abs(t - sel.t) < .01) + d;
+    while (k < 0 || k >= l.length) { i += d; if (!S.c[i]) return; l = tiempos(i); k = d > 0 ? 0 : l.length - 1; }
+    callar(); sel = {i, t: l[k]}; pintarNotas(); aLaVistaN(); tocar('acorde');
+  }
+  function elegirVoz(v) {      // con todas puestas, tocar una la deja sola; después se suman o se quitan
+    if (v === 4) voces = voces.map(() => true);
+    else if (voces.every(Boolean)) voces = voces.map((_, i) => i === v);
+    else { voces[v] = !voces[v]; if (!voces.some(Boolean)) voces = voces.map(() => true); }
+    pintarNotas();
+    if (suena) tocar(suena); else tocar('acorde');
+  }
+
+  /* abrir y cerrar */
+  async function abrirNotas() {
+    const v = canto && puntos[canto.n] && desde > 0 ? lugar(puesto && puesto === archivo() ? son.currentTime : desde) : null;
+    const k = v && enHoja(v[1]) ? canto : aLaVista().find(k => k === canto) || aLaVista()[0] || canto;
+    encender().catch(() => {});
+    verAudio(false);
+    abierta = true; cerca = false; sel = null;
+    $('notas').hidden = false; $('b-audio').setAttribute('aria-expanded', true);
+    pintarNotas(); veloz();
+    if (!k?.notas || !await usar(k) || !abierta || sel) return;
+    // parte donde iba el audio, o en el primer compás a la vista
+    const i = S.c.findIndex((b, i) => enHoja(k.pagina + b.p) && tiempos(i).length);
+    sel = v && k === canto && enHoja(v[1]) && buscar(v[1], v[2] * 612, (v[3] + v[4]) / 2 * 792) || (i < 0 ? null : {i, t: tiempos(i)[0]});
+    pintarNotas();
+  }
+  function cerrarNotas() {
+    if (!abierta) return;
+    callar(); abierta = false; pide++; sel = null; marco.remove();
+    $('notas').hidden = true; $('b-audio').setAttribute('aria-expanded', false);
+  }
+  const veloz = () => { $('n-veloz').textContent = $('a-veloz').textContent; $('n-veloz').setAttribute('aria-label', $('a-veloz').getAttribute('aria-label')); };
+
+  $('n-voces').append(...[...VOZ, 'Todas'].map((v, i) => {
+    const b = el('button', '', i < 4 ? `v${i}` : '');
+    if (i < 4) b.append(el('small', v), el('b', '–')); else b.textContent = v;
+    b.onclick = () => elegirVoz(i);
+    return b;
+  }));
+  $('n-abrir').onclick = abrirNotas;
+  $('n-cerrar').onclick = () => { cerrarNotas(); verAudio(true); $('n-abrir').focus(); };
+  $('n-antes').onclick = () => mover(-1);
+  $('n-despues').onclick = () => mover(1);
+  $('n-acorde').onclick = () => tocar('acorde');
+  $('n-compas').onclick = () => suena === 'compas' ? callar() : tocar('compas');
+  $('n-seguir').onclick = () => suena === 'seguir' ? callar() : tocar('seguir');
+  $('n-veloz').onclick = () => { $('a-veloz').click(); veloz(); if (suena) tocar(suena); };
+  addEventListener('keydown', e => {
+    if (!abierta || !$('panel').hidden || $('enviar').open || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.key === 'ArrowRight') mover(1); else if (e.key === 'ArrowLeft') mover(-1);
+    else if (e.key === ' ' && !e.target.matches('button,a')) tocar('acorde');
+    else if (e.key === 'Escape') $('n-cerrar').click(); else return;
+    e.preventDefault(); e.stopPropagation();
+  }, true);
+  document.addEventListener('visibilitychange', () => { if (document.hidden && suena) callar(); });
+  return {get abierta() { return abierta; }, toque, marca, cerrar: cerrarNotas};
+})();
+
+/*fin tocar*/
 /* ---------- Marcas y papel ---------- */
 
 $('b-marca').onclick = () => {
