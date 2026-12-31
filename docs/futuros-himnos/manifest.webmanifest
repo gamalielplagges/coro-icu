@@ -1,9 +1,9 @@
 {
-  "name": "Futuros himnos del coro",
-  "short_name": "Futuros himnos",
+  "name": "Biblioteca coral",
+  "short_name": "Biblioteca coral",
   "lang": "es",
   "start_url": "./",
-  "scope": "/coro-icu/",
+  "scope": "/",
   "display": "standalone",
   "background_color": "#17243f",
   "theme_color": "#17243f",
