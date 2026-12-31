@@ -463,7 +463,7 @@ async function sonar() {
     pintarAudio();
     let url;
     try { url = await bajar(f, t => { if (yo === turno) $('a-tiempo').textContent = t; }); }
-    catch { if (yo === turno) { quiere = false; pintarAudio(); avisar('No se pudo cargar el audio. Revisa tu conexión y toca otra vez.'); } return; }
+    catch (e) { if (yo === turno) { quiere = false; pintarAudio(); avisar(e.name === 'OperationError' ? 'La app se actualizó. Vuelve a cargar la página para escuchar este audio.' : 'No se pudo cargar el audio. Revisa tu conexión y toca otra vez.'); } return; }
     if (yo !== turno) return;
     son.src = url;
     await new Promise(r => { son.onloadedmetadata = r; son.onerror = r; });
