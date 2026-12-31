@@ -446,7 +446,31 @@ let quiere = false;          // la persona pidió que suene
 let turno = 0;               // descarta las descargas que ya no hacen falta
 let desde = 0;               // punto en que debe partir, en segundos
 let velocidad = 1, arrastra = false;
-const archivo = () => `audio/${dos(canto.n)}-${voz.toLowerCase()}.mp3`;
+const archivo = () => `audio/${dos(canto.n)}-${voz.toLowerCase()}${conPiano() ? '-piano' : ''}.mp3`;
+
+/* Piano: solo en los himnos cuya hoja original lo traía escrito (cantos.json: piano). Son otros audios, NN-voz-piano.mp3.
+   piano = [[segundo del coro, segundos de piano solo que se agregan ahí], …]: la introducción y los interludios no están
+   en la partitura, así que mientras suenan la línea y la letra esperan en el compás que sigue. */
+let piano = leer('piano') === 'si';
+const conPiano = () => piano && !!canto?.piano;
+const total = () => canto.segundos + (conPiano() ? canto.piano.reduce((s, [, d]) => s + d, 0) : 0);
+function aCoro(t, antes = 0) {          // segundo del audio que suena -> segundo del audio sin piano
+  let van = 0;
+  if (conPiano()) for (const [a, d] of canto.piano) {
+    if (t < a + van) break;
+    if (t < a + van + d) return Math.max(0, a - antes);
+    van += d;
+  }
+  return t - van;
+}
+const aAudio = t => t + (conPiano() ? canto.piano.reduce((s, [a, d]) => s + (t >= a ? d : 0), 0) : 0);
+function ponerPiano(si) {               // sigue en el mismo compás
+  const t = canto ? aCoro(puesto ? son.currentTime : desde) : 0, sonaba = quiere;
+  quiere = false; turno++; son.pause(); puesto = '';
+  piano = si; guardar('piano', si ? 'si' : 'no');
+  if (canto) desde = aAudio(t);
+  if (sonaba) sonar(); else pintarAudio();
+}
 
 async function bajar(f, avance) {
   if (bajados.has(f)) return bajados.get(f);
@@ -493,7 +517,7 @@ async function sonar() {
     puesto = f;
   }
   son.playbackRate = velocidad;
-  if ('mediaSession' in navigator) try { navigator.mediaSession.metadata = new MediaMetadata({title: canto.titulo, artist: voz, album: 'Futuros himnos del coro'}); } catch {}
+  if ('mediaSession' in navigator) try { navigator.mediaSession.metadata = new MediaMetadata({title: canto.titulo, artist: conPiano() ? `${voz} con piano` : voz, album: 'Futuros himnos del coro'}); } catch {}
   try { await son.play(); } catch { if (yo === turno) { quiere = false; avisar('Toca el botón otra vez para que suene.'); } }
   pintarAudio();
 }
@@ -503,7 +527,7 @@ function pausar() {
 }
 
 function pintarAudio() {
-  const listo = !!canto && puesto === archivo(), dur = listo && son.duration || (canto ? canto.segundos : 0), t = listo ? son.currentTime : desde;
+  const listo = !!canto && puesto === archivo(), dur = listo && son.duration || (canto ? total() : 0), t = listo ? son.currentTime : desde;
   $('a-tocar').querySelector('path').setAttribute('d', quiere ? PAUSA : TOCAR);
   $('a-tocar').setAttribute('aria-label', quiere ? 'Pausar' : 'Escuchar');
   $('a-tocar').classList.toggle('carga', quiere && !listo);
@@ -515,7 +539,8 @@ function pintarAudio() {
   if (canto) $('a-canto').value = canto.n;
   $('n-abrir').hidden = !canto?.notas;
   moverLinea();
-  document.querySelectorAll('.voces button').forEach(b => b.setAttribute('aria-pressed', b.dataset.voz === voz));
+  document.querySelectorAll('.voces [data-voz]').forEach(b => b.setAttribute('aria-pressed', b.dataset.voz === voz));
+  $('a-piano').hidden = !canto?.piano; $('audio').classList.toggle('con-piano', !!canto?.piano); $('a-piano').setAttribute('aria-pressed', piano);
 }
 
 // Lo que suena se mantiene aunque se hojee. Al detenerse, el reproductor toma el canto de la página abierta.
@@ -535,11 +560,11 @@ $('b-audio').onclick = () => { panel(false); verAudio($('audio').hidden && !nota
 $('a-cerrar').onclick = () => { verAudio(false); $('b-audio').focus(); };
 $('a-tocar').onclick = () => quiere ? pausar() : sonar();
 $('a-canto').onchange = e => { const c = cantos.find(x => x.n === +e.target.value); elegirAudio(c, voz, quiere); ir(c.pagina); };
-$('a-punto').oninput = () => { arrastra = true; $('a-tiempo').textContent = `${minutos($('a-punto').value / 1000 * canto.segundos)} / ${minutos(canto.segundos)}`; };
+$('a-punto').oninput = () => { arrastra = true; $('a-tiempo').textContent = `${minutos($('a-punto').value / 1000 * total())} / ${minutos(total())}`; };
 $('a-punto').onchange = () => {
   arrastra = false;
   const listo = puesto === archivo();
-  desde = $('a-punto').value / 1000 * (listo && son.duration || canto.segundos);
+  desde = $('a-punto').value / 1000 * (listo && son.duration || total());
   if (listo) son.currentTime = desde;
   pintarAudio();
 };
@@ -558,6 +583,8 @@ document.querySelectorAll('.voces').forEach(d => d.append(...VOCES.map(v => {
   b.onclick = () => { if (canto) elegirAudio(canto, v, false); };
   return b;
 })));
+$('audio').querySelector('.voces').append($('a-piano'));      // después de las voces
+$('a-piano').onclick = () => ponerPiano(!piano);
 
 /* ---------- Línea roja ----------
    sincronia.json: por canto, puntos [segundo, página, x, arriba, abajo] en el orden en que
@@ -570,6 +597,7 @@ const enLaMesa = p => p === izquierda(pag) || p === derecha(pag);
 function lugar(t) {            // en qué punto va el audio: [índice, página, x, arriba, abajo]
   const l = canto && puntos[canto.n];
   if (!l) return null;
+  t = aCoro(t);
   let a = 0, b = l.length - 1;
   while (a < b) { const m = (a + b + 1) >> 1; if (l[m][0] <= t) a = m; else b = m - 1; }
   const [t0, p, x, y0, y1] = l[a], s = l[a + 1];
@@ -716,13 +744,13 @@ function ponerLetra() {
   return true;
 }
 function irASegundo(t) {
-  desde = Math.max(0, t);
+  desde = Math.max(0, aAudio(t + .4) - .4);      // si justo antes hay piano solo, no lo repite
   if (puesto && puesto === archivo()) son.currentTime = desde;
   pintarAudio();
 }
 function seguirLetra() {
   if (!ponerLetra() || !renglones.length) return;
-  const t = (puesto && puesto === archivo() ? son.currentTime : desde) + .06;
+  const t = aCoro(puesto && puesto === archivo() ? son.currentTime : desde, .1) + .06;
   let k = 0;                  // el renglón siguiente entra un poco antes de cantarse
   while (k + 1 < renglones.length) {
     const a = renglones[k].r, b = renglones[k + 1].r[0][0];

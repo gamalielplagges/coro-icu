@@ -156,6 +156,7 @@ footer .lema{font:italic 400 24px/32px Alegreya,Georgia,serif}
 #audio .voces{flex-wrap:nowrap;align-items:center;gap:4px}
 #audio .voces button{position:relative;flex:1 1 auto;min-height:40px;padding:0 4px;font-size:16px}
 #audio .voces button::after{content:"";position:absolute;inset:-4px 0}
+#audio .voces #a-piano{margin-left:4px;white-space:nowrap}#a-piano[hidden]{display:none}
 #a-canto{appearance:none;-webkit-appearance:none;height:48px;padding:0 32px 0 8px;font:800 19px/24px Alegreya,Georgia,serif;color:var(--tinta);background:var(--flecha) no-repeat right 4px center/24px;border:0;border-radius:16px;text-overflow:ellipsis}
 #a-canto option{color:#17243f;background:#fff}
 #k-ver,#a-veloz{min-height:40px;padding:0 16px;font-variant-numeric:lining-nums}
@@ -220,6 +221,9 @@ footer .lema{font:italic 400 24px/32px Alegreya,Georgia,serif}
 }
 @media(max-width:420px){.abajo{padding-inline:4px}.abajo button,.abajo a{font-size:14px}#k-lineas{font-size:16px}#k-lineas p.va{font-size:19px}.grande #k-lineas{font-size:21px}.grande #k-lineas p.va{font-size:28px;line-height:32px}}
 @media(max-width:374px){.abajo button,.abajo a{font-size:13px;letter-spacing:-.02em}#audio .voces button{font-size:15px;padding:0 2px}}
+/* con el botón del piano no cabe todo en una fila */
+@media(min-width:1000px){#audio.con-piano{flex-wrap:wrap;gap:0 16px}.con-piano #a-canto{flex:1}.con-piano .pista{flex:1 0 100%;order:4}}
+@media(max-width:374px){#audio.con-piano .voces{gap:2px}#audio.con-piano .voces button{font-size:14px;padding:0 1px;letter-spacing:-.02em}#audio .voces #a-piano{margin-left:2px}}
 @media(max-height:480px){.barra{padding-block:0;margin-top:4px}.abajo{padding-block:0;margin-block:4px}#letra:not(.grande){padding-block:0}#letra:not(.grande) #k-lineas{height:32px}#k-lineas p:last-child{margin-bottom:32px}#letra:not(.grande) #k-estrofa,#letra:not(.grande) .ico{height:32px;min-height:0}#letra:not(.grande) #k-estrofa small{display:inline}}
 @media(max-height:480px) and (min-width:560px) and (max-width:999px){#audio{grid-template-columns:minmax(0,1fr) auto auto auto;padding-block:0}#audio .voces{grid-column:2;order:0}#audio .voces button{padding:0 8px}#a-canto{order:-1}#k-ver{order:1}#a-cerrar{order:2}.pista{order:3}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
