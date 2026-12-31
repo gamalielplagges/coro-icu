@@ -267,3 +267,28 @@ footer .lema{font:italic 400 24px/32px Alegreya,Georgia,serif}
    Ahora es el contenido normal de la página y ocupa su alto. */
 #lector{position:relative;inset:auto;height:100vh;height:100dvh}
 @media screen{.leyendo,.leyendo body{overflow:hidden}}
+/*tocar*/
+/* tocar notas (tocar.py): ocupa el lugar del reproductor. Los colores por voz son los de la letra. */
+.n-marco{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:2;fill:none;stroke:none}
+.n-com{fill:#d8b25a2e}.n-col{fill:#d8b25a70}
+.n-aro{stroke-width:1.5}
+.n-aro.v0{stroke:var(--voz-hoja-s,#c2185b)}.n-aro.v1{stroke:var(--voz-hoja-c,#b45309)}.n-aro.v2{stroke:var(--voz-hoja-t,#1d5fc4)}.n-aro.v3{stroke:var(--voz-hoja-b,#1b7a3d)}
+#notas{grid-row:4;position:relative;z-index:2;width:calc(100% - 16px);max-width:1200px;border-radius:24px;padding:4px 8px;display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:0 8px;background:var(--v3);box-shadow:var(--filo),var(--sombra);-webkit-backdrop-filter:blur(24px) saturate(1.6);backdrop-filter:blur(24px) saturate(1.6)}
+#n-donde{padding-left:8px;font:800 19px/24px Alegreya,Georgia,serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:lining-nums}
+#n-voces,.n-fila{grid-column:1/-1;display:flex;align-items:center;gap:4px;height:48px}
+#n-voces button,.n-fila button,#n-veloz,#n-abrir{min-height:40px;border-radius:16px;background:var(--v2);box-shadow:var(--filo2);font-weight:500}
+#n-voces button,.n-fila button{position:relative;flex:1 1 0;height:44px;padding:0 4px;font-size:16px;line-height:20px;white-space:nowrap}
+#n-voces button::after,.n-fila button::after{content:"";position:absolute;inset:-2px 0}
+#n-voces small{display:block;font-size:14px;line-height:16px}
+#n-voces b{display:block;overflow:hidden;text-overflow:ellipsis}
+#n-voces [aria-pressed=true],.n-fila [aria-pressed=true]{background:var(--oro);color:var(--sobre-oro);font-weight:700;box-shadow:inset 0 1px 0 #ffffff80}
+#n-veloz,#n-abrir{padding:0 16px;font-variant-numeric:lining-nums}
+.n-fila .n-ico{flex:0 0 48px;display:grid;place-items:center;padding:0}
+.n-fila button:disabled{opacity:.4}
+@media(max-width:999px){#audio{grid-template-columns:minmax(0,1fr) auto auto auto}}
+@media(max-width:420px){#k-ver,#n-abrir{padding:0 12px}#audio{column-gap:4px}}
+@media(max-width:374px){#n-voces small{font-size:12px}#n-voces button,.n-fila button{font-size:15px;padding:0 2px}.n-fila button{letter-spacing:-.02em}.n-fila .n-ico{flex-basis:36px}#n-seguir{flex-grow:1.3}}
+@media(min-width:1000px){#notas{display:flex;gap:16px;padding:8px 16px}#n-donde{flex:1 1 200px}#n-voces{flex:0 1 416px}.n-fila{flex:0 1 368px}#n-veloz{order:2}#n-cerrar{order:3}}
+@media(max-height:480px) and (min-width:560px) and (max-width:999px){#audio{grid-template-columns:minmax(0,1fr) auto auto auto auto}#n-abrir{order:1}#notas{padding-block:0;grid-template-columns:minmax(0,1fr) auto auto 220px}#n-voces{grid-column:1;grid-row:2}#n-donde{grid-column:1}#n-veloz{grid-column:3}#n-cerrar{grid-column:4;justify-self:end}#n-veloz{grid-column:2/4}.n-fila{grid-column:2/-1;grid-row:2;width:344px}}
+@media print{#notas{display:none}}
+/*fin tocar*/

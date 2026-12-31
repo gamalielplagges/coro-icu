@@ -98,6 +98,7 @@
   <section id="audio" aria-label="Audio del canto" hidden>
     <label class="oculto" for="a-canto">Canto que suena</label>
     <select id="a-canto"></select>
+    <button id="n-abrir" type="button" hidden>Notas</button>
     <button id="k-ver" type="button" aria-pressed="true" aria-controls="letra" hidden>Letra</button>
     <button id="a-cerrar" class="ico" type="button" aria-label="Cerrar el audio"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
     <div class="voces" role="group" aria-label="Voz"></div>
@@ -108,6 +109,21 @@
       <button id="a-veloz" type="button" aria-label="Velocidad normal">1×</button>
     </div>
   </section>
+<!--tocar-->
+  <section id="notas" aria-label="Tocar notas de la partitura" hidden>
+    <p id="n-donde" role="status"></p>
+    <button id="n-veloz" type="button">1×</button>
+    <button id="n-cerrar" class="ico" type="button" aria-label="Volver al audio"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+    <div id="n-voces" role="group" aria-label="Voces que suenan"></div>
+    <div class="n-fila">
+      <button id="n-antes" class="n-ico" type="button" aria-label="Nota anterior"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+      <button id="n-acorde" type="button">Repetir</button>
+      <button id="n-despues" class="n-ico" type="button" aria-label="Nota siguiente"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+      <button id="n-compas" type="button">Compás</button>
+      <button id="n-seguir" type="button">Desde aquí</button>
+    </div>
+  </section>
+<!--fin tocar-->
   <nav class="abajo" aria-label="Controles">
     <button id="b-indice" type="button" aria-expanded="false" aria-controls="panel"><svg viewBox="0 0 24 24"><path d="M4 6h10M4 12h10M4 18h10M18 6h2M18 12h2M18 18h2"/></svg>Himnos</button>
     <button id="ant" type="button"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>Anterior</button>

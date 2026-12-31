@@ -38,7 +38,7 @@ if (orden === 'abrir') {
   const nueva = extra.includes('--clave-nueva');
   if (hay && !llave && !nueva) fin('Esa contraseña no es la publicada. Para cambiarla agrega --clave-nueva.');
   const archivos = readdirSync(lugar, {recursive: true, withFileTypes: true}).filter(x => x.isFile())
-    .map(x => relative(lugar, join(x.parentPath, x.name))).filter(f => /^((cantos|textos|letra|sincronia)\.json|(paginas|audio|partituras)\/[\w-]+\.(webp|mp3|pdf))$/.test(f)).sort();
+    .map(x => relative(lugar, join(x.parentPath, x.name))).filter(f => /^((cantos|textos|letra|sincronia)\.json|(paginas|audio|partituras)\/[\w-]+\.(webp|mp3|pdf)|audio\/notas-\d+\.json)$/.test(f)).sort();
   if (!archivos.includes('cantos.json')) fin('Falta cantos.json');
   let antes = {};
   if (llave && !nueva) antes = JSON.parse(descifrar(readFileSync(join(C, 'indice')), llave, 'indice'));
