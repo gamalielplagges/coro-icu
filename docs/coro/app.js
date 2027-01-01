@@ -1,3 +1,25 @@
+/*version*/
+// Paso a la versión nueva sin que nadie borre nada. Lo escribe herramientas/version.py.
+{
+  const V = '29170adec7', u = new URL(location.href), sw = navigator.serviceWorker;
+  const pasar = v => { if (u.searchParams.get('v') === v) return; u.searchParams.set('v', v); u.hash = location.hash; location.replace(u); };
+  if (document.documentElement.dataset.v !== V) pasar(V);
+  else if (u.searchParams.has('v')) { u.searchParams.delete('v'); history.replaceState(null, '', u); }
+  if (sw) {
+    let espera;
+    sw.addEventListener('message', e => {
+      if (!e.data?.version) return;
+      e.ports[0]?.postMessage(V);
+      if (e.data.version === V || espera) return;
+      const probar = () => { if (!document.getElementById('b-audio')?.classList.contains('suena')) pasar(e.data.version); };
+      espera = setInterval(probar, 4000); probar();
+    });
+    sw.startMessages?.();
+    const buscar = () => { if (!document.hidden) sw.getRegistration().then(r => r?.update()).catch(() => {}); };
+    document.addEventListener('visibilitychange', buscar); addEventListener('pageshow', e => { if (e.persisted) buscar(); });
+  }
+}
+/*fin version*/
 // Carpeta del coro. El libro de papel es el mismo de la revista Unidos.
 {
 const $ = id => document.getElementById(id);
@@ -20,7 +42,13 @@ let llave = null, indice = {};
 const texto = b => new TextDecoder().decode(b);
 const importar = b => crypto.subtle.importKey('raw', b, 'AES-GCM', false, ['decrypt']);
 const descifrar = (b, nombre, k = llave) => crypto.subtle.decrypt({name: 'AES-GCM', iv: b.slice(0, 12), additionalData: new TextEncoder().encode(nombre)}, k, b.slice(12));
-const traer = f => fetch(f).then(r => { if (!r.ok) throw r; return r.arrayBuffer(); });
+const traer = async f => {       // tres intentos: al despertar el teléfono, la primera petición a veces se queda esperando
+  for (let i = 0; ; i++) try {
+    const r = await Promise.race([fetch(f), new Promise((_, no) => setTimeout(no, 12000, Error('sin respuesta')))]);
+    if (!r.ok) throw r;
+    return await r.arrayBuffer();
+  } catch (e) { if (i === 2) throw e; await new Promise(s => setTimeout(s, 500 * (i + 1))); }
+};
 const enC = f => { const n = indice[f]; if (!n) throw Error(`falta ${f}`); return typeof n === 'string' ? `c/${n}` : `../../archivos-coro-${n[0]}/f/${n[1]}`; };
 const abrirArchivo = async (b, f) => {
   if (typeof indice[f] === 'string') return descifrar(b, f);
@@ -115,7 +143,7 @@ const desbloqueada = new Promise(lista => {
 const NOMBRE = 'Coro Iglesia Cristiana Unida';
 const titulo = c => `${c.n}. ${c.titulo}`;
 
-let cantos = [], minis = '';
+let cantos = [];
 let abierto = false;
 let pag = 1;               // página actual
 let doble = false;         // dos páginas a la vista
@@ -174,7 +202,7 @@ function abrir(p) {
   document.documentElement.style.overflow = 'hidden';
   if (!$('p-minis').children.length) $('p-minis').append(...Array.from({length: PAGINAS}, (_, i) => {
     const b = el('button'), im = el('i');
-    im.style.backgroundPosition = `${i % 10 / 9 * 100}% ${Math.floor(i / 10) / Math.max(1, Math.ceil(PAGINAS / 10) - 1) * 100}%`; im.style.backgroundImage = `url(${minis})`; im.style.backgroundSize = `1000% ${Math.ceil(PAGINAS / 10) * 100}%`; b.setAttribute('aria-label', `Página ${i + 1}`);
+    im.style.backgroundPosition = `${i % 10 / 9 * 100}% ${Math.floor(i / 10) / Math.max(1, Math.ceil(PAGINAS / 10) - 1) * 100}%`; im.style.backgroundImage = 'var(--minis)'; im.style.backgroundSize = `1000% ${Math.ceil(PAGINAS / 10) * 100}%`; b.setAttribute('aria-label', `Página ${i + 1}`);
     b.append(im, String(i + 1)); b.onclick = () => { panel(false); ir(i + 1); };
     return b;
   }));
@@ -1201,13 +1229,13 @@ addEventListener('hashchange', () => { if (cantos.length) segunDireccion(); });
 const repintar = () => { if (document.hidden || !abierto) return; const l = $('lector'); scrollTo(0, 0); l.style.transform = 'translateZ(0)'; requestAnimationFrame(() => { l.style.transform = ''; if ($('hueco').clientWidth !== W || $('hueco').clientHeight !== H) medir(); }); };
 addEventListener('pageshow', repintar); document.addEventListener('visibilitychange', repintar);
 const json = f => leerArchivo(f).then(b => JSON.parse(texto(b)));
-desbloqueada.then(() => Promise.all([json('cantos.json'), json('textos.json').catch(() => []), urlDe('paginas/minis.webp').catch(() => '')])).then(async ([lista, textos, m]) => {
-  minis = m;
+// la tapa y las miniaturas no esperan a la lista ni la lista a ellas
+desbloqueada.then(() => { chica(1).then(u => { $('u-tapa').src = u; }).catch(() => {}); urlDe('paginas/minis.webp').then(u => document.documentElement.style.setProperty('--minis', `url(${u})`)).catch(() => {}); });
+desbloqueada.then(() => Promise.all([json('cantos.json'), json('textos.json').catch(() => [])])).then(([lista, textos]) => {
   cantos = lista.map(c => ({...c, letra: llano(textos.slice(c.pagina - 1, c.pagina - 1 + c.paginas).join(' '))}));
   const libre = Math.max(...cantos.map(c => c.pagina + c.paginas));
   PAGINAS = libre + libre % 2;      // la contraportada queda siempre sola, en página par
   $('u-cuantos').textContent = `${cantos.length} cantos en partitura y audio`;
-  chica(1).then(u => { $('u-tapa').src = u; }).catch(() => {});
   $('a-canto').append(...cantos.map(c => { const o = el('option', titulo(c)); o.value = c.n; return o; }));
   canto = cantos[0];
   llenarTonos(); buscarInicio(); buscar();
