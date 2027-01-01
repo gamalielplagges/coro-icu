@@ -1,7 +1,7 @@
 // Guarda la app para abrirla sin internet. El contenido se guarda como viene: cifrado.
 // Los nombres de c/ y del almacén común (archivos-coro-N) cambian cuando cambia el archivo, así que lo guardado siempre sirve; app.js borra lo que sobra.
 // La versión la escribe version.py. Al cambiar, avisa a las páginas abiertas; la que no contesta es anterior y se carga de nuevo.
-const V = '73175cff11';
+const V = '43829fafaa';
 const renovar = async () => {
   for (const c of await self.clients.matchAll({type: 'window'})) {
     const contesta = await new Promise(si => { const m = new MessageChannel(); m.port1.onmessage = () => si(true); setTimeout(si, 1200, false); c.postMessage({version: V}, [m.port2]); });
