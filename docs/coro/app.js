@@ -1,7 +1,7 @@
 /*version*/
 // Paso a la versión nueva sin que nadie borre nada. Lo escribe herramientas/version.py.
 {
-  const V = '496d2a5c6d', u = new URL(location.href), sw = navigator.serviceWorker;
+  const V = '9912d877ea', u = new URL(location.href), sw = navigator.serviceWorker;
   const pasar = v => { if (u.searchParams.get('v') === v) return; u.searchParams.set('v', v); u.hash = location.hash; location.replace(u); };
   if (document.documentElement.dataset.v !== V) pasar(V);
   else if (u.searchParams.has('v')) { u.searchParams.delete('v'); history.replaceState(null, '', u); }
