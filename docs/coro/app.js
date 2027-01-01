@@ -1,7 +1,7 @@
 /*version*/
 // Paso a la versión nueva sin que nadie borre nada. Lo escribe herramientas/version.py.
 {
-  const V = '29170adec7', u = new URL(location.href), sw = navigator.serviceWorker;
+  const V = 'ad78fbb4bf', u = new URL(location.href), sw = navigator.serviceWorker;
   const pasar = v => { if (u.searchParams.get('v') === v) return; u.searchParams.set('v', v); u.hash = location.hash; location.replace(u); };
   if (document.documentElement.dataset.v !== V) pasar(V);
   else if (u.searchParams.has('v')) { u.searchParams.delete('v'); history.replaceState(null, '', u); }
@@ -153,6 +153,26 @@ let z = 1, px = 0, py = 0; // zoom y desplazamiento
 let giro = null;           // hoja doblándose: {a, b, base, x, y, destino}
 let cuadro = 0;
 const marcas = new Set((leer('marcas') || '').split(',').filter(Boolean).map(Number));
+// Las marcas y la última hoja se guardan por página. Si los cantos cambian de páginas, siguen a su canto ("canto:primera página:páginas").
+// HOJAS es la numeración que había cuando todavía no se anotaba en el teléfono (1-1-2027); no cambiarla.
+const HOJAS = '1:3:1,2:4:1,3:5:1,4:6:2,5:8:2,6:10:3,7:13:2,8:15:2,9:17:2,10:19:1,11:20:2,12:22:1,13:23:1,14:24:1,15:25:2,16:27:1,17:28:4,18:32:5,19:37:2,20:39:4,21:43:3,22:46:2,23:48:1,24:49:1';
+function reubicar() {
+  const ahora = cantos.map(c => [c.n, c.pagina, c.paginas].join(':')).join(','), antes = leer('hojas') || HOJAS;
+  if (antes !== ahora) {
+    const viejos = antes.split(',').map(x => x.split(':').map(Number));
+    const nueva = p => {
+      const v = viejos.find(([, a, k]) => p >= a && p < a + k), c = v && cantos.find(c => c.n === v[0]);
+      return c ? c.pagina + Math.min(p - v[1], c.paginas - 1) : p > 1 ? PAGINAS : 1;
+    };
+    const l = [...marcas].map(nueva);
+    marcas.clear(); l.forEach(p => marcas.add(p));
+    if (l.length) guardar('marcas', [...marcas].join(','));
+    if (+leer('ultima')) guardar('ultima', nueva(+leer('ultima')));
+    const m = location.hash.match(/^#p(\d+)$/);
+    if (m) history.replaceState(null, '', `#p${nueva(+m[1])}`);      // la página estaba abierta cuando cambió la versión
+  }
+  guardar('hojas', ahora);
+}
 
 const cantoDe = p => cantos.find(c => p >= c.pagina && p < c.pagina + c.paginas);
 const aLaVista = () => [...new Set([izquierda(pag), derecha(pag)].map(cantoDe).filter(Boolean))];
@@ -1235,6 +1255,7 @@ desbloqueada.then(() => Promise.all([json('cantos.json'), json('textos.json').ca
   cantos = lista.map(c => ({...c, letra: llano(textos.slice(c.pagina - 1, c.pagina - 1 + c.paginas).join(' '))}));
   const libre = Math.max(...cantos.map(c => c.pagina + c.paginas));
   PAGINAS = libre + libre % 2;      // la contraportada queda siempre sola, en página par
+  reubicar();
   $('u-cuantos').textContent = `${cantos.length} cantos en partitura y audio`;
   $('a-canto').append(...cantos.map(c => { const o = el('option', titulo(c)); o.value = c.n; return o; }));
   canto = cantos[0];
