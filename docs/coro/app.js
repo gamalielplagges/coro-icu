@@ -1,7 +1,7 @@
 /*version*/
 // Paso a la versión nueva sin que nadie borre nada. Lo escribe herramientas/version.py.
 {
-  const V = '43829fafaa', u = new URL(location.href), sw = navigator.serviceWorker;
+  const V = '496d2a5c6d', u = new URL(location.href), sw = navigator.serviceWorker;
   const pasar = v => { if (u.searchParams.get('v') === v) return; u.searchParams.set('v', v); u.hash = location.hash; location.replace(u); };
   if (document.documentElement.dataset.v !== V) pasar(V);
   else if (u.searchParams.has('v')) { u.searchParams.delete('v'); history.replaceState(null, '', u); }
@@ -207,7 +207,32 @@ $('u-leer').onclick = $('u-ejemplar').onclick = () => ir(1);
 
 function ir(p) { if (location.hash === `#p${p}`) segunDireccion(); else location.hash = `p${p}`; }
 
+/*compartir*/
+/* ---------- Enlace directo a un himno ----------
+   Lo pone herramientas-compartir/poner_compartir.py. Al abrirlo, la dirección pasa a la página (#p6) de siempre. */
+const enGuiones = t => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+// El enlace lleva el título y no el número: así sirve aunque los cantos cambien de orden o de página.
+// Si al título se le corrige una palabra, vale el canto que comparte más de la mitad de ellas.
+const WEB = 'https://claude.ai/artifact/WN85FAwsfonhgXXKdmHCht', T_ENLACE = 'Enlace del canto';      // solo se usa dentro de Claude: la app rosada
+const marcaDe = c => `canto-${enGuiones(c.titulo)}`;
+const delEnlace = h => {
+  const m = h.match(/^#canto-([a-z0-9-]+)$/);
+  if (!m) return null;
+  const palabras = m[1].split('-'), parecido = c => { const t = enGuiones(c.titulo).split('-'); return t.filter(x => palabras.includes(x)).length / Math.max(t.length, palabras.length); };
+  const mejor = cantos.reduce((x, y) => parecido(y) > parecido(x) ? y : x);
+  return {c: cantos.find(c => marcaDe(c) === m[0].slice(1)) || (parecido(mejor) > .5 ? mejor : null), busca: palabras.join(' ')};
+};
+function abrirEnlace() {        // true si la dirección era de un himno
+  const e = cantos.length ? delEnlace(location.hash) : null;
+  if (!e) return false;
+  try { history.replaceState(null, '', e.c ? `#p${e.c.pagina}` : location.pathname + location.search); } catch {}
+  if (e.c) { if (!abierto) abrir(e.c.pagina); else if (inicioDe(e.c.pagina) !== pag) mostrar(e.c.pagina); }
+  else { cerrar(); $('u-buscar').value = e.busca; buscarInicio(); $('u-buscar').scrollIntoView({block: 'center'}); }   // ya no está: queda escrito en el buscador
+  return true;
+}
+/*fin compartir*/
 function segunDireccion() {
+  if (abrirEnlace()) return;
   const m = location.hash.match(/^#p(\d+)$/);
   if (!m) { cerrar(); return; }
   const p = Math.min(PAGINAS, Math.max(1, +m[1]));
@@ -1194,6 +1219,129 @@ async function imprimir(c) {     // imprime las hojas grandes del canto; ver @me
   catch { $('e-nota').textContent = 'No se pudo preparar la impresión. Guarda el PDF e imprímelo desde ahí.'; }
 }
 
+/*compartir*/
+/* ---------- Partitura y audios ----------
+   Lo pone herramientas-compartir/poner_compartir.py. El iPhone solo abre su menú de compartir justo después de un toque:
+   los archivos se cargan primero y el botón se activa cuando están listos. Si el teléfono o la otra app no acepta todos
+   juntos, se envían de a uno. Dentro de Claude no hay menú para varios archivos: van de a uno o en un ZIP. */
+const PARTES = ['Partitura', ...VOCES];
+const bytesDe = async f => {
+  if (typeof leerArchivo === 'function') return leerArchivo(f);
+  const resp = await fetch(f);        // app sin cifrar
+  if (!resp.ok) throw resp;
+  return resp.arrayBuffer();
+};
+const sueltos = new Map();    // "canto voz" -> promesa del MP3; solo los del último himno, para no llenar la memoria
+function parteDe(c, parte) {
+  if (parte === 'Partitura') return pdfDe(c);
+  const k = `${c.n} ${parte}`;
+  for (const x of sueltos.keys()) if (!aLaVista().some(v => x.startsWith(`${v.n} `))) sueltos.delete(x);
+  if (!sueltos.has(k)) sueltos.set(k, Promise.all([pdfDe(c), bytesDe(`audio/${dos(c.n)}-${parte.toLowerCase()}.mp3`)])
+    .then(([p, b]) => new File([b], `${p.name.slice(0, -4)} - ${parte}.mp3`, {type: 'audio/mpeg'})).catch(e => { sueltos.delete(k); throw e; }));
+  return sueltos.get(k);
+}
+const puedenJuntos = l => { try { return !!navigator.canShare?.({files: l}); } catch { return false; } };
+
+async function enZip(nombre, archivos) {     // ZIP sin comprimir: los MP3 y PDF ya lo están
+  const tabla = Array.from({length: 256}, (_, n) => { for (let k = 0; k < 8; k++) n = n & 1 ? 0xedb88320 ^ n >>> 1 : n >>> 1; return n >>> 0; });
+  const num = (...l) => { const b = new Uint8Array(l.reduce((s, [, t]) => s + t, 0)), v = new DataView(b.buffer); let p = 0; for (const [x, t] of l) { t === 4 ? v.setUint32(p, x, true) : v.setUint16(p, x, true); p += t; } return b; };
+  const h = new Date(), hora = h.getHours() << 11 | h.getMinutes() << 5 | h.getSeconds() >> 1, dia = h.getFullYear() - 1980 << 9 | h.getMonth() + 1 << 5 | h.getDate();
+  const cuerpo = [], lista = []; let van = 0, largo = 0;
+  for (const f of archivos) {
+    const b = new Uint8Array(await f.arrayBuffer()), n = new TextEncoder().encode(f.name);
+    let s = -1; for (let i = 0; i < b.length; i++) s = tabla[(s ^ b[i]) & 255] ^ s >>> 8;
+    const comun = [[20, 2], [0x800, 2], [0, 2], [hora, 2], [dia, 2], [~s >>> 0, 4], [b.length, 4], [b.length, 4], [n.length, 2], [0, 2]];
+    const ficha = num([0x02014b50, 4], [20, 2], ...comun, [0, 2], [0, 2], [0, 2], [0, 4], [van, 4]);
+    cuerpo.push(num([0x04034b50, 4], ...comun), n, b); lista.push(ficha, n);
+    van += 30 + n.length + b.length; largo += ficha.length + n.length;
+  }
+  return new File([...cuerpo, ...lista, num([0x06054b50, 4], [0, 2], [0, 2], [archivos.length, 2], [archivos.length, 2], [largo, 4], [van, 4], [0, 2])], `${nombre}.zip`, {type: 'application/zip'});
+}
+
+async function compartirEnlace(c, tactil) {
+  const url = `${enClaude ? WEB : location.origin + location.pathname}#${marcaDe(c)}`, nota = $('e-nota');
+  const clave = enClaude ? '' : ' Para abrirlo se necesita la contraseña de la app.';
+  nota.textContent = clave.trim();
+  if (!enClaude && tactil && navigator.share) try { await navigator.share({title: c.titulo, url}); return; } catch (e) { if (e?.name === 'AbortError') return; }
+  try { await navigator.clipboard.writeText(url); nota.textContent = `Enlace copiado. Pégalo donde quieras.${clave}`; }
+  catch { nota.textContent = `Copia este enlace: ${url}`; }
+}
+
+function masOpciones(c, tactil) {
+  const caja = el('div'), fila = el('div', '', 'acciones'), abre = el('button', 'Partitura y audios', 'linea'), enlace = el('button', T_ENLACE, 'linea');
+  const panel = el('div', '', 'paquete'), chips = el('div', '', 'e-partes'), uno = el('button', '', 'lleno'), otro = el('button', '', 'linea'), botones = el('div', '', 'acciones');
+  const nota = t => { $('e-nota').textContent = t; };
+  const elegidas = new Set(PARTES);
+  let turno = 0;
+  panel.hidden = true; abre.setAttribute('aria-expanded', 'false');
+  chips.setAttribute('role', 'group'); chips.setAttribute('aria-label', 'Qué enviar');
+  botones.append(uno, otro);
+
+  const deAUno = (l, d) => {       // cada archivo necesita su propio toque
+    let i = 0;
+    const pinta = () => { uno.textContent = `${tactil ? 'Enviar' : 'Guardar'} ${i + 1} de ${l.length}: ${l[i].parte}`; };
+    uno.onclick = async () => {
+      uno.disabled = true;
+      try {
+        if (d) await d.save({filename: l[i].f.name, data: l[i].f}); else await navigator.share({files: [l[i].f]});
+        if (++i === l.length) { i = 0; nota(`Ya pasaste por los ${l.length} archivos.`); } else nota('');
+      } catch (e) { fallo(e); }
+      uno.disabled = false; pinta();
+    };
+    pinta();
+  };
+  const fallo = e => {
+    if (e?.name === 'AbortError' || e?.code === 'declined') return;
+    nota(e?.code === 'host_unavailable' ? 'Esta app no puede guardar archivos. Ábrela en el navegador.'
+      : e?.code === 'rate_limited' ? 'Ya hay un aviso abierto. Ciérralo y toca otra vez.' : 'No se pudo entregar el archivo. Toca otra vez.');
+  };
+  const listos = (l, d) => {
+    const fs = l.map(x => x.f), varios = l.length > 1, cuantos = varios ? `${l.length} archivos` : l[0].parte.toLowerCase();
+    uno.disabled = otro.disabled = false; otro.hidden = true;
+    if (enClaude) {
+      if (!d) { uno.textContent = 'No disponible aquí'; uno.disabled = true; nota('Para enviar archivos, abre la app con tu cuenta de Claude.'); return; }
+      if (varios) {
+        deAUno(l, d);
+        otro.hidden = false; otro.textContent = 'Todo en un ZIP';
+        otro.onclick = async () => { otro.disabled = true; try { const z = await enZip(fs[0].name.replace(/( - [^-]+)?\.\w+$/, l[0].parte === 'Partitura' ? '$1' : ''), fs); await d.save({filename: z.name, data: z}); } catch (e) { fallo(e); } otro.disabled = false; };
+      } else { uno.textContent = `${tactil ? 'Enviar' : 'Guardar'} ${cuantos}`; uno.onclick = () => d.save({filename: fs[0].name, data: fs[0]}).catch(fallo); }
+    } else if (puedenJuntos(fs)) {
+      uno.textContent = `Enviar ${cuantos}`;
+      uno.onclick = () => navigator.share({files: fs}).catch(e => { if (e?.name !== 'AbortError') nota(varios ? 'No se pudieron enviar todos juntos. Prueba de a uno.' : 'No se pudo enviar. Toca otra vez.'); });
+      if (varios) { otro.hidden = false; otro.textContent = 'Enviar de a uno'; otro.onclick = () => { otro.hidden = true; deAUno(l); }; }
+    } else if (varios && puedenJuntos([fs[0]]) && fs.every(f => puedenJuntos([f]))) { deAUno(l); nota('Este teléfono los envía de a uno.'); }
+    else {
+      uno.textContent = `Guardar ${cuantos}`;
+      uno.onclick = async () => { for (const f of fs) { bajarArchivo(f); await new Promise(s => setTimeout(s, 400)); } nota(varios ? 'Archivos guardados en tus descargas.' : 'Archivo guardado en tus descargas.'); };
+    }
+  };
+  const preparar = async () => {
+    const yo = ++turno, l = PARTES.filter(p => elegidas.has(p));
+    let van = 0;
+    uno.disabled = true; otro.hidden = true;
+    if (!l.length) { uno.textContent = 'Elige qué enviar'; return; }
+    uno.textContent = 'Preparando…';
+    try {
+      const [d, ...fs] = await Promise.all([descargas, ...l.map(p => parteDe(c, p).then(f => { if (yo === turno && ++van < l.length) uno.textContent = `Preparando ${van} de ${l.length}…`; return f; }))]);
+      if (yo === turno) listos(l.map((parte, i) => ({parte, f: fs[i]})), d);
+    } catch {
+      if (yo !== turno) return;
+      uno.textContent = 'Reintentar'; uno.disabled = false; uno.onclick = () => { nota(''); preparar(); };
+      nota('No se pudieron cargar los archivos. Revisa tu conexión.');
+    }
+  };
+  chips.append(...PARTES.map(p => {
+    const b = el('button', p);
+    b.setAttribute('aria-pressed', 'true');
+    b.onclick = () => { elegidas.has(p) ? elegidas.delete(p) : elegidas.add(p); b.setAttribute('aria-pressed', elegidas.has(p)); preparar(); };
+    return b;
+  }));
+  abre.onclick = () => { panel.hidden = !panel.hidden; abre.setAttribute('aria-expanded', !panel.hidden); if (panel.hidden) turno++; else { preparar(); panel.scrollIntoView({block: 'nearest'}); } };
+  enlace.onclick = () => compartirEnlace(c, tactil);
+  panel.append(chips, botones); fila.append(abre, enlace); caja.append(fila, panel);
+  return caja;
+}
+/*fin compartir*/
 async function abrirEnviar() {
   const l = aLaVista();
   if (!l.length) return;
@@ -1207,6 +1355,7 @@ async function abrirEnviar() {
     b.forEach(x => x.disabled = true);
     fila.append(...b);
     s.append(el('strong', titulo(c)), el('small', `PDF, ${c.paginas} ${c.paginas === 1 ? 'hoja' : 'hojas'}`), fila);
+    s.append(masOpciones(c, tactil));
     const preparar = () => Promise.all([pdfDe(c), descargas]).then(([f, d]) => {
       if (enClaude && !d) { b[0].textContent = 'No disponible aquí'; $('e-nota').textContent = 'Para enviar o imprimir, abre la app con tu cuenta de Claude.'; return; }
       b[0].textContent = tactil ? 'Enviar o imprimir' : enClaude ? 'Guardar PDF' : puedeCompartir(f) ? 'Enviar' : 'Guardar PDF';
